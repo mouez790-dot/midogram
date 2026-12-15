@@ -19,6 +19,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -109,6 +110,7 @@ import com.example.ui.MainViewModel
 import com.example.ui.auth.AuthScreen
 import com.example.ui.auth.attemptAutoSignIn
 import com.example.ui.auth.signOutUser
+import com.example.ui.components.AnimatedNavBarIcon
 import com.example.ui.components.MidogramHelloSplashOverlay
 import com.example.ui.components.VerifiedBadge
 import com.example.ui.configureAppCheck
@@ -548,17 +550,12 @@ private fun AuthenticatedAppShell(
                             bottomTabs.forEach { tab ->
                                 val selected = currentRoute == tab.route ||
                                     (tab.route == ROUTE_REELS && currentRoute.startsWith(ROUTE_REELS))
-                                val iconScale by animateFloatAsState(
-                                    targetValue = if (selected) 1.15f else 1f,
-                                    animationSpec = spring(
-                                        dampingRatio = Spring.DampingRatioMediumBouncy,
-                                        stiffness = Spring.StiffnessMedium
-                                    ),
-                                    label = "bottom_tab_scale"
-                                )
+                                val interactionSource = remember(tab.route) { MutableInteractionSource() }
+                                var tapCount by remember(tab.route) { mutableIntStateOf(0) }
                                 NavigationBarItem(
                                     selected = selected,
                                     onClick = {
+                                        tapCount++
                                         if (tab.route == ROUTE_PROFILE) {
                                             profileInitialTab = 0
                                         }
@@ -569,13 +566,17 @@ private fun AuthenticatedAppShell(
                                         }
                                     },
                                     icon = {
-                                        Icon(
-                                            imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                        AnimatedNavBarIcon(
+                                            selected = selected,
+                                            selectedIcon = tab.selectedIcon,
+                                            unselectedIcon = tab.unselectedIcon,
                                             contentDescription = stringResource(tab.labelRes),
-                                            modifier = Modifier.scale(iconScale)
+                                            interactionSource = interactionSource,
+                                            tapCount = tapCount
                                         )
                                     },
                                     label = { Text(stringResource(tab.labelRes)) },
+                                    interactionSource = interactionSource,
                                     colors = NavigationBarItemDefaults.colors(
                                         selectedIconColor = MaterialTheme.colorScheme.onBackground,
                                         selectedTextColor = MaterialTheme.colorScheme.onBackground,
@@ -602,9 +603,12 @@ private fun AuthenticatedAppShell(
                         bottomTabs.forEach { tab ->
                             val selected = currentRoute == tab.route ||
                                 (tab.route == ROUTE_REELS && currentRoute.startsWith(ROUTE_REELS))
+                            val interactionSource = remember(tab.route) { MutableInteractionSource() }
+                            var tapCount by remember(tab.route) { mutableIntStateOf(0) }
                             NavigationRailItem(
                                 selected = selected,
                                 onClick = {
+                                    tapCount++
                                     if (tab.route == ROUTE_PROFILE) {
                                         profileInitialTab = 0
                                     }
@@ -615,11 +619,16 @@ private fun AuthenticatedAppShell(
                                     }
                                 },
                                 icon = {
-                                    Icon(
-                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                        contentDescription = stringResource(tab.labelRes)
+                                    AnimatedNavBarIcon(
+                                        selected = selected,
+                                        selectedIcon = tab.selectedIcon,
+                                        unselectedIcon = tab.unselectedIcon,
+                                        contentDescription = stringResource(tab.labelRes),
+                                        interactionSource = interactionSource,
+                                        tapCount = tapCount
                                     )
                                 },
+                                interactionSource = interactionSource,
                                 label = { Text(stringResource(tab.labelRes)) },
                                 modifier = Modifier.testTag(tab.testTag)
                             )

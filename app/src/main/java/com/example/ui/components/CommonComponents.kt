@@ -5,9 +5,11 @@ import android.media.MediaPlayer
 import android.view.Surface
 import android.view.TextureView
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -19,6 +21,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -114,7 +118,9 @@ import com.example.ui.theme.IgHeartRed
 import com.example.ui.theme.IgMagenta
 import com.example.ui.theme.StoryRingColors
 import com.google.firebase.Timestamp
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 fun parseHexColor(hex: String?, fallback: Color = IgMagenta): Color {
@@ -1233,3 +1239,83 @@ fun BadgeColorPickerSheet(
         }
     }
 }
+
+@Composable
+fun AnimatedNavBarIcon(
+    selected: Boolean,
+    selectedIcon: androidx.compose.ui.graphics.vector.ImageVector,
+    unselectedIcon: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDescription: String,
+    interactionSource: MutableInteractionSource,
+    tapCount: Int,
+    modifier: Modifier = Modifier
+) {
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (isPressed) 0.84f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessHigh
+        ),
+        label = "nav_icon_press_scale"
+    )
+    val bounceScale = remember { Animatable(if (selected) 1.08f else 1f) }
+    val hopY = remember { Animatable(0f) }
+    var hasInitialized by remember { mutableStateOf(false) }
+
+    LaunchedEffect(selected, tapCount) {
+        if (!hasInitialized) {
+            hasInitialized = true
+            bounceScale.snapTo(if (selected) 1.08f else 1f)
+            return@LaunchedEffect
+        }
+        if (tapCount > 0 || selected) {
+            coroutineScope {
+                launch {
+                    bounceScale.animateTo(
+                        targetValue = 1.22f,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = Spring.StiffnessMedium
+                        )
+                    )
+                    bounceScale.animateTo(
+                        targetValue = if (selected) 1.08f else 1f,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = Spring.StiffnessLow
+                        )
+                    )
+                }
+                launch {
+                    hopY.animateTo(
+                        targetValue = -6f,
+                        animationSpec = tween(durationMillis = 110)
+                    )
+                    hopY.animateTo(
+                        targetValue = 0f,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = Spring.StiffnessMedium
+                        )
+                    )
+                }
+            }
+        } else {
+            bounceScale.animateTo(1f, animationSpec = spring(stiffness = Spring.StiffnessMedium))
+            hopY.animateTo(0f, animationSpec = spring(stiffness = Spring.StiffnessMedium))
+        }
+    }
+
+    Icon(
+        imageVector = if (selected) selectedIcon else unselectedIcon,
+        contentDescription = contentDescription,
+        modifier = modifier.graphicsLayer {
+            val s = pressScale * bounceScale.value
+            scaleX = s
+            scaleY = s
+            translationY = hopY.value
+        }
+    )
+}
+

@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -109,6 +110,7 @@ import com.example.data.AppSettingsState
 import com.example.data.AppThemeMode
 import com.example.data.model.Post
 import com.example.ui.auth.onGoogleSignInClicked
+import com.example.ui.components.AnimatedNavBarIcon
 import com.example.ui.components.PostCard
 import com.example.ui.components.UserAvatar
 import com.example.ui.components.VerifiedBadge
@@ -240,16 +242,26 @@ fun GuestAppShell(
                         ) {
                             navItems.forEach { (idx, labelRes, icons) ->
                                 val selected = selectedTab == idx
+                                val interactionSource = remember(idx) { MutableInteractionSource() }
+                                var tapCount by remember(idx) { mutableIntStateOf(0) }
                                 NavigationBarItem(
                                     selected = selected,
-                                    onClick = { selectedTab = idx },
+                                    onClick = {
+                                        tapCount++
+                                        selectedTab = idx
+                                    },
                                     icon = {
-                                        Icon(
-                                            imageVector = if (selected) icons.first else icons.second,
-                                            contentDescription = stringResource(labelRes)
+                                        AnimatedNavBarIcon(
+                                            selected = selected,
+                                            selectedIcon = icons.first,
+                                            unselectedIcon = icons.second,
+                                            contentDescription = stringResource(labelRes),
+                                            interactionSource = interactionSource,
+                                            tapCount = tapCount
                                         )
                                     },
                                     label = { Text(stringResource(labelRes)) },
+                                    interactionSource = interactionSource,
                                     colors = NavigationBarItemDefaults.colors(
                                         selectedIconColor = MaterialTheme.colorScheme.onBackground,
                                         selectedTextColor = MaterialTheme.colorScheme.onBackground,
@@ -275,16 +287,26 @@ fun GuestAppShell(
                     NavigationRail {
                         navItems.forEach { (idx, labelRes, icons) ->
                             val selected = selectedTab == idx
+                            val interactionSource = remember(idx) { MutableInteractionSource() }
+                            var tapCount by remember(idx) { mutableIntStateOf(0) }
                             NavigationRailItem(
                                 selected = selected,
-                                onClick = { selectedTab = idx },
+                                onClick = {
+                                    tapCount++
+                                    selectedTab = idx
+                                },
                                 icon = {
-                                    Icon(
-                                        imageVector = if (selected) icons.first else icons.second,
-                                        contentDescription = stringResource(labelRes)
+                                    AnimatedNavBarIcon(
+                                        selected = selected,
+                                        selectedIcon = icons.first,
+                                        unselectedIcon = icons.second,
+                                        contentDescription = stringResource(labelRes),
+                                        interactionSource = interactionSource,
+                                        tapCount = tapCount
                                     )
                                 },
-                                label = { Text(stringResource(labelRes)) }
+                                label = { Text(stringResource(labelRes)) },
+                                interactionSource = interactionSource
                             )
                         }
                     }
