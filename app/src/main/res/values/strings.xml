@@ -1,0 +1,20 @@
+<resources>
+    <string name="app_name">midogram</string>
+    <string name="auth_tagline">شارك لحظاتك بالصور وتحدث مع أصدقائك فوراً</string>
+    <string name="auth_subtitle">مجتمع بصري حي يجمع بين جمال الصور وسرعة المحادثات الفورية.</string>
+    <string name="sign_in_with_google">المتابعة بحساب Google</string>
+    <string name="nav_feed">الرئيسية</string>
+    <string name="nav_explore">استكشف</string>
+    <string name="nav_reels">ريلز</string>
+    <string name="nav_create">نشر</string>
+    <string name="nav_chats">المحادثات</string>
+    <string name="nav_profile">حسابي</string>
+    <string name="stories_add">قصتك</string>
+    <string name="empty_feed_title">لا توجد منشورات بعد</string>
+    <string name="empty_feed_subtitle">كن أول من يشارك صورة أو لحظة ملهمة مع المجتمع</string>
+    <string name="empty_chats_title">ابدأ محادثتك الأولى</string>
+    <string name="empty_chats_subtitle">اختر صديقاً أو انضم إلى إحدى غرف النقاش العامة</string>
+    <string name="action_sign_out">تسجيل الخروج</string>
+    <string name="action_retry">إعادة المحاولة</string>
+    <string name="error_generic">حدث خطأ غير متوقع، حاول مرة أخرى</string>
+</resources>

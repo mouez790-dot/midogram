@@ -1,0 +1,6 @@
+{
+  "name": "midogram",
+  "description": "تطبيق تواصل اجتماعي لمشاركة الصور واللحظات والتحدث مع الأصدقاء عبر الرسائل الفورية",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
