@@ -278,6 +278,13 @@ service cloud.firestore {
              isValidTimestamp(data.createdAt);
     }
 
+    // 0. App version config (forced-update gate): public read of the version
+    // doc only, so even signed-out old builds can check; writes via console only
+    match /appConfig/{docId} {
+      allow read: if docId == 'version';
+      allow write: if false;
+    }
+
     // 1. Public User Profiles + Moderation + Presence
     match /users/{userId} {
       allow get: if isSignedIn() && isValidId(userId);

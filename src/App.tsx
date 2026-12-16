@@ -14,6 +14,8 @@ import {
 } from 'lucide-react';
 import { useSocial } from './context/SocialContext';
 import { useAppPreferences } from './services/preferences';
+import { useForcedUpdateCheck } from './services/appUpdate';
+import { ForceUpdateScreen } from './components/ForceUpdateScreen';
 import { AuthScreen } from './components/AuthScreen';
 import { GuestShell } from './components/GuestShell';
 import {
@@ -62,6 +64,9 @@ export const App: React.FC = () => {
   // Ensures theme mode sync runs immediately at root
   useAppPreferences();
 
+  // Forced-update gate: non-blocking while checking, fail-open on any error
+  const forcedUpdate = useForcedUpdateCheck();
+
   const {
     authReady,
     firebaseUser,
@@ -107,6 +112,12 @@ export const App: React.FC = () => {
 
   const isTopLevel = (TOP_TABS as string[]).includes(currentRoute.name);
   const isReelsTab = currentRoute.name === 'reels';
+
+  if (forcedUpdate.updateRequired) {
+    return (
+      <ForceUpdateScreen updateUrl={forcedUpdate.updateUrl} message={forcedUpdate.message} />
+    );
+  }
 
   return (
     <div className="min-h-screen bg-white dark:bg-black text-[#111111] dark:text-[#F5F5F5]">
