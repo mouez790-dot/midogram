@@ -95,8 +95,14 @@ export interface UserProfile {
   discoverable: boolean;
   verified: boolean;
   verifiedColor?: string | null;
-  /** اشتراك Plus — يمنحه المطور فقط (انظر firestore.rules). */
+  /** اشتراك Plus — يمنحه المطور فقط أو يُشترى من المحفظة (انظر firestore.rules). */
   plus?: boolean;
+  plusActive?: boolean;
+  plusExpiresAt?: number | null;
+  /** رصيد المحفظة بالدولار (يبدأ من 0 لجميع المستخدمين، وللمطور غير محدود). */
+  walletBalance?: number;
+  /** آخر وقت تم فيه تصفير/حفظ أرباح المحفظة التلقائية ($1/ثانية). */
+  walletClaimedAt?: Timestamp | null;
   /** مفتاح أيقونة التطبيق المختارة (ميزة Plus) — انظر services/appIcon.ts. */
   appIcon?: string | null;
   banned: boolean;
@@ -106,6 +112,21 @@ export interface UserProfile {
   lastLoginAt?: Timestamp | null;
   createdAt?: Timestamp | null;
   updatedAt?: Timestamp | null;
+}
+
+export function isUserPlusActive(
+  profile: UserProfile | null | undefined,
+  isDev = false,
+  nowMs = Date.now()
+): boolean {
+  if (isDev) return true;
+  if (!profile) return false;
+  if (profile.plus) return true;
+  if (profile.plusActive) {
+    if (!profile.plusExpiresAt || profile.plusExpiresAt === 0) return true;
+    return profile.plusExpiresAt > nowMs;
+  }
+  return false;
 }
 
 export interface Post {

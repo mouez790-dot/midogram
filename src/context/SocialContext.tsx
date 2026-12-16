@@ -5,6 +5,7 @@ import { useAppPreferences } from '../services/preferences';
 import * as repo from '../services/socialRepository';
 import { applyAppIcon } from '../services/appIcon';
 import {
+  isUserPlusActive,
   OFFICIAL_MANAGED_ACCOUNT_IDS,
   type CommunityRoom,
   type DirectChat,
@@ -27,6 +28,7 @@ interface SocialContextValue {
   personalProfile: UserProfile;
   currentProfile: UserProfile;
   isDeveloper: boolean;
+  hasPlusAccess: boolean;
   managedAccounts: UserProfile[];
   actingAccountBanner: string | null;
   verifiedUserIds: Set<string>;
@@ -169,7 +171,17 @@ interface SocialContextValue {
   ) => Promise<void>;
   setUserBanned: (targetUserId: string, banned: boolean) => Promise<void>;
   setUserPlus: (targetUserId: string, plus: boolean) => Promise<void>;
+  setUserWalletBalance: (targetUserId: string, nextBalance: number) => Promise<void>;
+  syncWalletEarnings: (gainDollars: number) => Promise<number>;
+  purchasePlusWithWallet: (plan: '1h' | '1w') => Promise<boolean>;
   setAppIcon: (iconKey: string) => Promise<boolean>;
+  publishAppVersionConfig: (params: {
+    minVersionCode: number;
+    latestVersionCode: number;
+    latestVersionName: string;
+    updateUrl?: string;
+    message?: string;
+  }) => Promise<boolean>;
 }
 
 const SocialContext = createContext<SocialContextValue | null>(null);
@@ -185,6 +197,10 @@ const EMPTY_PROFILE: UserProfile = {
   verified: false,
   verifiedColor: null,
   plus: false,
+  plusActive: false,
+  plusExpiresAt: null,
+  walletBalance: 0,
+  walletClaimedAt: null,
   appIcon: null,
   banned: false,
   online: true,
@@ -1075,12 +1091,72 @@ export const SocialProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     [showToast]
   );
 
+  const publishAppVersionConfig = useCallback(
+    async (params: {
+      minVersionCode: number;
+      latestVersionCode: number;
+      latestVersionName: string;
+      updateUrl?: string;
+      message?: string;
+    }): Promise<boolean> => {
+      try {
+        await repo.publishAppVersionConfig(params);
+        showToast('تم إطلاق التحديث وإلزام الإصدارات القديمة بالتحديث');
+        return true;
+      } catch (err) {
+        showToast(friendlyError(err));
+        return false;
+      }
+    },
+    [showToast]
+  );
+
+  const setUserWalletBalance = useCallback(
+    async (targetUserId: string, nextBalance: number) => {
+      try {
+        await repo.setUserWalletBalance(targetUserId, nextBalance);
+        showToast('تم تحديث رصيد المحفظة بنجاح');
+      } catch (err) {
+        showToast(friendlyError(err));
+      }
+    },
+    [showToast]
+  );
+
+  const syncWalletEarnings = useCallback(async (gainDollars: number): Promise<number> => {
+    try {
+      return await repo.syncWalletEarnings(gainDollars);
+    } catch {
+      return 0;
+    }
+  }, []);
+
+  const purchasePlusWithWallet = useCallback(
+    async (plan: '1h' | '1w'): Promise<boolean> => {
+      try {
+        await repo.purchasePlusWithWallet(plan);
+        showToast(
+          plan === '1h'
+            ? 'تم تفعيل ميزات Plus لمدة ساعة بنجاح!'
+            : 'تم تفعيل ميزات Plus لمدة أسبوع بنجاح!'
+        );
+        return true;
+      } catch (err) {
+        showToast(friendlyError(err));
+        return false;
+      }
+    },
+    [showToast]
+  );
+
+  const hasPlusAccess = isUserPlusActive(personalProfile, isDeveloper);
+
   // تطبيق أيقونة Plus المحفوظة في البروفايل عند تسجيل الدخول،
-  // والرجوع للأصلية إذا لم يكن عند المستخدم Plus.
+  // والرجوع للأصلية إذا لم يكن عند المستخدم Plus (المطور يملك صلاحية Plus تلقائياً).
   useEffect(() => {
     if (!personalProfile.userId) return;
-    applyAppIcon(personalProfile.plus ? personalProfile.appIcon : 'default');
-  }, [personalProfile.userId, personalProfile.plus, personalProfile.appIcon]);
+    applyAppIcon(hasPlusAccess ? personalProfile.appIcon : 'default');
+  }, [personalProfile.userId, hasPlusAccess, personalProfile.appIcon]);
 
   const value: SocialContextValue = {
     authReady,
@@ -1090,6 +1166,7 @@ export const SocialProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     personalProfile,
     currentProfile,
     isDeveloper,
+    hasPlusAccess,
     managedAccounts,
     actingAccountBanner,
     verifiedUserIds,
@@ -1160,7 +1237,11 @@ export const SocialProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setUserVerified,
     setUserBanned,
     setUserPlus,
+    setUserWalletBalance,
+    syncWalletEarnings,
+    purchasePlusWithWallet,
     setAppIcon,
+    publishAppVersionConfig,
   };
 
   return <SocialContext.Provider value={value}>{children}</SocialContext.Provider>;

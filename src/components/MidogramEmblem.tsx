@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
+import { useActiveAppIcon } from '../services/appIcon';
 
 export const MidogramAnimatedEmblem: React.FC<{ size?: number; className?: string }> = ({
   size = 96,
   className = '',
 }) => {
+  const activeIcon = useActiveAppIcon();
   return (
     <div
       className={`relative inline-flex items-center justify-center ${className}`}
@@ -25,7 +27,7 @@ export const MidogramAnimatedEmblem: React.FC<{ size?: number; className?: strin
         }}
       >
         <img
-          src="/assets/midogram_icon_fg.png"
+          src={activeIcon.src}
           alt="midogram"
           className="w-full h-full object-cover"
         />

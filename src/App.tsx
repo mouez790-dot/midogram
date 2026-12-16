@@ -1,7 +1,6 @@
 import React, { useCallback, useState } from 'react';
 import {
   Compass,
-  Film,
   Home,
   Loader2,
   LogOut,
@@ -10,11 +9,13 @@ import {
   Radio,
   ShieldAlert,
   User,
+  Wallet,
   X,
 } from 'lucide-react';
 import { useSocial } from './context/SocialContext';
 import { useAppPreferences } from './services/preferences';
 import { useForcedUpdateCheck } from './services/appUpdate';
+import { useActiveAppIcon } from './services/appIcon';
 import { ForceUpdateScreen } from './components/ForceUpdateScreen';
 import { AuthScreen } from './components/AuthScreen';
 import { GuestShell } from './components/GuestShell';
@@ -35,6 +36,7 @@ import {
 } from './screens/ChatDetailScreen';
 import { ProfileScreen } from './screens/ProfileScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
+import { WalletScreen } from './screens/WalletScreen';
 import {
   LiveBroadcasterScreen,
   LiveViewerScreen,
@@ -43,6 +45,7 @@ import {
 type AppRoute =
   | { name: 'feed' }
   | { name: 'explore' }
+  | { name: 'wallet' }
   | { name: 'reels'; postId?: string | null }
   | { name: 'chats' }
   | { name: 'profile'; initialTab?: 0 | 1 }
@@ -56,9 +59,9 @@ type AppRoute =
   | { name: 'go_live'; title?: string }
   | { name: 'watch_live'; streamId: string };
 
-type TopTab = 'feed' | 'explore' | 'reels' | 'chats' | 'profile';
+type TopTab = 'feed' | 'explore' | 'wallet' | 'chats' | 'profile';
 
-const TOP_TABS: TopTab[] = ['feed', 'explore', 'reels', 'chats', 'profile'];
+const TOP_TABS: TopTab[] = ['feed', 'explore', 'wallet', 'chats', 'profile'];
 
 export const App: React.FC = () => {
   // Ensures theme mode sync runs immediately at root
@@ -66,6 +69,7 @@ export const App: React.FC = () => {
 
   // Forced-update gate: non-blocking while checking, fail-open on any error
   const forcedUpdate = useForcedUpdateCheck();
+  const activeAppIcon = useActiveAppIcon();
 
   const {
     authReady,
@@ -115,7 +119,13 @@ export const App: React.FC = () => {
 
   if (forcedUpdate.updateRequired) {
     return (
-      <ForceUpdateScreen updateUrl={forcedUpdate.updateUrl} message={forcedUpdate.message} />
+      <ForceUpdateScreen
+        updateUrl={forcedUpdate.updateUrl}
+        message={forcedUpdate.message}
+        latestVersionName={forcedUpdate.latestVersionName}
+        latestVersionCode={forcedUpdate.latestVersionCode}
+        minVersionCode={forcedUpdate.minVersionCode}
+      />
     );
   }
 
@@ -167,8 +177,13 @@ export const App: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => switchTopTab('feed')}
-                  className="px-3 py-2 text-right cursor-pointer"
+                  className="px-3 py-2 text-right flex items-center gap-2.5 cursor-pointer"
                 >
+                  <img
+                    src={activeAppIcon.src}
+                    alt="midogram"
+                    className="w-7 h-7 rounded-lg object-cover shrink-0 shadow-xs"
+                  />
                   <span className="font-hello text-3xl tracking-tight">midogram</span>
                 </button>
 
@@ -188,11 +203,11 @@ export const App: React.FC = () => {
                     onClick={() => switchTopTab('explore')}
                   />
                   <DesktopNavItem
-                    active={currentRoute.name === 'reels'}
-                    icon={<Film className="w-5 h-5" />}
-                    label="ريلز"
+                    active={currentRoute.name === 'wallet'}
+                    icon={<Wallet className="w-5 h-5" />}
+                    label="المحفظة"
                     darkSurface={isReelsTab}
-                    onClick={() => switchTopTab('reels')}
+                    onClick={() => switchTopTab('wallet')}
                   />
                   <DesktopNavItem
                     active={currentRoute.name === 'chats'}
@@ -287,6 +302,10 @@ export const App: React.FC = () => {
                   onOpenGroupChat={(groupId) => pushRoute({ name: 'group_chat', groupId })}
                   onOpenReel={(postId) => pushRoute({ name: 'reels', postId })}
                 />
+              )}
+
+              {currentRoute.name === 'wallet' && (
+                <WalletScreen onOpenSettings={() => pushRoute({ name: 'settings' })} />
               )}
 
               {currentRoute.name === 'reels' && (
@@ -432,12 +451,12 @@ export const App: React.FC = () => {
               </button>
               <button
                 type="button"
-                onClick={() => switchTopTab('reels')}
-                aria-label="ريلز"
+                onClick={() => switchTopTab('wallet')}
+                aria-label="المحفظة"
                 className="w-12 h-12 flex items-center justify-center cursor-pointer"
               >
-                <Film
-                  className={`w-6 h-6 ${currentRoute.name === 'reels' ? 'stroke-[2.5]' : ''}`}
+                <Wallet
+                  className={`w-6 h-6 ${currentRoute.name === 'wallet' ? 'stroke-[2.5] text-[#0095F6]' : ''}`}
                 />
               </button>
               <button

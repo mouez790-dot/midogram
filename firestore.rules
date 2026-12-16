@@ -7,6 +7,27 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    function isValidAppVersionConfig(data) {
+      return data.minVersionCode is int && data.minVersionCode >= 1 &&
+             data.latestVersionCode is int && data.latestVersionCode >= data.minVersionCode &&
+             (!('latestVersionName' in data) || (data.latestVersionName is string && data.latestVersionName.size() >= 1 && data.latestVersionName.size() <= 32)) &&
+             (!('updateUrl' in data) || (data.updateUrl is string && data.updateUrl.size() <= 500)) &&
+             (!('message' in data) || (data.message is string && data.message.size() <= 300)) &&
+             (!('updatedAt' in data) || isValidTimestamp(data.updatedAt));
+    }
+
+    // 0. Public App Version Config (read-only for normal clients; writable only by verified developers)
+    match /appConfig/version {
+      allow get: if true;
+      allow list, delete: if false;
+      allow create, update: if isSignedIn() &&
+                               isNotBanned() &&
+                               isDeveloper() &&
+                               incoming().keys().hasAll(['minVersionCode', 'latestVersionCode']) &&
+                               incoming().keys().hasOnly(['minVersionCode', 'latestVersionCode', 'latestVersionName', 'updateUrl', 'message', 'updatedAt']) &&
+                               isValidAppVersionConfig(incoming());
+    }
+
     function isSignedIn() {
       return request.auth != null;
     }
@@ -58,15 +79,79 @@ service cloud.firestore {
              (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 120000)) &&
              (!('verified' in data) || data.verified is bool) &&
              (!('verifiedColor' in data) || (data.verifiedColor is string && data.verifiedColor.size() >= 1 && data.verifiedColor.size() <= 24)) &&
-             (!('banned' in data) || data.banned is bool) &&
              (!('plus' in data) || data.plus is bool) &&
              (!('appIcon' in data) || (data.appIcon is string && data.appIcon.size() >= 1 && data.appIcon.size() <= 24)) &&
+             (!('banned' in data) || data.banned is bool) &&
              (!('online' in data) || data.online is bool) &&
              (!('preventChatScreenshots' in data) || data.preventChatScreenshots is bool) &&
+             (!('plusActive' in data) || data.plusActive is bool) &&
+             (!('plusExpiresAt' in data) || (data.plusExpiresAt is int && data.plusExpiresAt >= 0)) &&
+             (!('walletBalance' in data) || (data.walletBalance is int && data.walletBalance >= 0)) &&
+             (!('walletClaimedAt' in data) || isValidTimestamp(data.walletClaimedAt)) &&
+             (!('plusIconId' in data) || (data.plusIconId is string && data.plusIconId.size() <= 32)) &&
+             (!('plusFrameId' in data) || (data.plusFrameId is string && data.plusFrameId.size() <= 32)) &&
+             (!('plusBannerId' in data) || (data.plusBannerId is string && data.plusBannerId.size() <= 32)) &&
+             (!('plusNameColorId' in data) || (data.plusNameColorId is string && data.plusNameColorId.size() <= 32)) &&
+             (!('plusTitleTag' in data) || (data.plusTitleTag is string && data.plusTitleTag.size() <= 28)) &&
+             (!('plusChatBubbleId' in data) || (data.plusChatBubbleId is string && data.plusChatBubbleId.size() <= 32)) &&
+             (!('plusAppAccentId' in data) || (data.plusAppAccentId is string && data.plusAppAccentId.size() <= 32)) &&
+             (!('plusStealthMode' in data) || data.plusStealthMode is bool) &&
              (!('lastActiveAt' in data) || isValidTimestamp(data.lastActiveAt)) &&
              (!('lastLoginAt' in data) || isValidTimestamp(data.lastLoginAt)) &&
              isValidTimestamp(data.createdAt) &&
              isValidTimestamp(data.updatedAt);
+    }
+
+    function hasActivePlus(profileData) {
+      return isDeveloper() ||
+             (('plus' in profileData) && profileData.plus == true) ||
+             (('plusActive' in profileData) &&
+              profileData.plusActive == true &&
+              (!('plusExpiresAt' in profileData) ||
+               profileData.plusExpiresAt == 0 ||
+               profileData.plusExpiresAt > request.time.toMillis()));
+    }
+
+    function plusBaseExpiry(existingData) {
+      return (('plusActive' in existingData) &&
+              existingData.plusActive == true &&
+              ('plusExpiresAt' in existingData) &&
+              existingData.plusExpiresAt is int &&
+              existingData.plusExpiresAt > request.time.toMillis())
+             ? existingData.plusExpiresAt
+             : request.time.toMillis();
+    }
+
+    function isValidPassiveWalletClaim(existingData, incomingData) {
+      let currentBal = existingData.get('walletBalance', 0);
+      return incomingData.diff(existingData).affectedKeys().hasOnly(['walletBalance', 'walletClaimedAt', 'updatedAt']) &&
+             incomingData.walletClaimedAt == request.time &&
+             incomingData.walletBalance is int &&
+             (
+               (!('walletClaimedAt' in existingData) && incomingData.walletBalance == currentBal) ||
+               (('walletClaimedAt' in existingData) &&
+                incomingData.walletBalance >= currentBal &&
+                (incomingData.walletBalance - currentBal) <= 60 &&
+                (incomingData.walletBalance - currentBal) <= ((request.time.toMillis() - existingData.walletClaimedAt.toMillis()) / 1000) + 2)
+             );
+    }
+
+    function isValidPlusPurchase(existingData, incomingData) {
+      let currentBal = existingData.get('walletBalance', 0);
+      let baseExp = plusBaseExpiry(existingData);
+      return incomingData.diff(existingData).affectedKeys().hasOnly(['walletBalance', 'plusActive', 'plusExpiresAt', 'updatedAt']) &&
+             incomingData.plusActive == true &&
+             incomingData.plusExpiresAt is int &&
+             (
+               (currentBal >= 100 &&
+                incomingData.walletBalance == currentBal - 100 &&
+                incomingData.plusExpiresAt >= baseExp + 3540000 &&
+                incomingData.plusExpiresAt <= baseExp + 3660000) ||
+               (currentBal >= 1000 &&
+                incomingData.walletBalance == currentBal - 1000 &&
+                incomingData.plusExpiresAt >= baseExp + 604740000 &&
+                incomingData.plusExpiresAt <= baseExp + 604860000)
+             );
     }
 
     function isValidNote(data, userId) {
@@ -190,12 +275,29 @@ service cloud.firestore {
              (!('replyToSenderName' in data) || (data.replyToSenderName is string && data.replyToSenderName.size() <= 60)) &&
              (!('replyToPreview' in data) || (data.replyToPreview is string && data.replyToPreview.size() <= 200)) &&
              (!('reactions' in data) || (data.reactions is map && data.reactions.size() <= 50)) &&
+             (!('edited' in data) || data.edited is bool) &&
+             (!('deletedFor' in data) || (data.deletedFor is map && data.deletedFor.size() <= 50)) &&
              (data.text.size() > 0 ||
               ('imageData' in data && data.imageData is string && data.imageData.size() > 0) ||
               ('audioData' in data && data.audioData is string && data.audioData.size() > 0) ||
               ('sharedPostId' in data && data.sharedPostId is string && data.sharedPostId.size() > 0) ||
               ('flameViewed' in data && data.flameViewed == true)) &&
              isValidTimestamp(data.createdAt);
+    }
+
+    function isPerUserDeletedForUpdate(existingData, incomingData) {
+      return incomingData.diff(existingData).affectedKeys().hasOnly(['deletedFor']) &&
+             incomingData.diff(existingData).affectedKeys().hasAll(['deletedFor']) &&
+             (
+               (incomingData.get('deletedFor', {}).diff(existingData.get('deletedFor', {})).affectedKeys().hasOnly([request.auth.uid]) &&
+                incomingData.get('deletedFor', {}).get(request.auth.uid, false) == true) ||
+               (isDeveloper() &&
+                incomingData.get('deletedFor', {}).diff(existingData.get('deletedFor', {})).affectedKeys().hasOnly(['official_midogram']) &&
+                incomingData.get('deletedFor', {}).get('official_midogram', false) == true) ||
+               (isDeveloper() &&
+                incomingData.get('deletedFor', {}).diff(existingData.get('deletedFor', {})).affectedKeys().hasOnly(['official_midogram_support']) &&
+                incomingData.get('deletedFor', {}).get('official_midogram_support', false) == true)
+             );
     }
 
     function isValidChatMessage(data, chatId) {
@@ -282,29 +384,26 @@ service cloud.firestore {
              isValidTimestamp(data.createdAt);
     }
 
-    // 0. App version config (forced-update gate): public read of the version
-    // doc only, so even signed-out old builds can check; writes via console only
-    match /appConfig/{docId} {
-      allow read: if docId == 'version';
-      allow write: if false;
-    }
-
-    // 1. Public User Profiles + Moderation + Presence
+    // 1. Public User Profiles + Moderation + Presence + midogram Plus
     match /users/{userId} {
       allow get: if isSignedIn() && isValidId(userId);
-      allow list: if isSignedIn() && (existing().discoverable == true || existing().verified == true || isDeveloper());
+      allow list: if isSignedIn() && (existing().discoverable == true || existing().verified == true || existing().plus == true || existing().plusActive == true || isDeveloper());
 
       allow create: if isSignedIn() &&
                        isValidId(userId) &&
                        incoming().userId == userId &&
                        incoming().keys().hasAll(['userId', 'username', 'displayName', 'discoverable', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['userId', 'username', 'displayName', 'bio', 'photoUrl', 'discoverable', 'verified', 'verifiedColor', 'banned', 'plus', 'appIcon', 'online', 'preventChatScreenshots', 'lastActiveAt', 'lastLoginAt', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'username', 'displayName', 'bio', 'photoUrl', 'discoverable', 'verified', 'verifiedColor', 'plus', 'appIcon', 'banned', 'online', 'preventChatScreenshots', 'plusActive', 'plusExpiresAt', 'walletBalance', 'walletClaimedAt', 'plusIconId', 'plusFrameId', 'plusBannerId', 'plusNameColorId', 'plusTitleTag', 'plusChatBubbleId', 'plusAppAccentId', 'plusStealthMode', 'lastActiveAt', 'lastLoginAt', 'createdAt', 'updatedAt']) &&
                        (
                          (request.auth.uid == userId &&
                           (!('verified' in incoming()) || incoming().verified == false) &&
                           !('verifiedColor' in incoming()) &&
                           (!('plus' in incoming()) || incoming().plus == false) &&
                           !('appIcon' in incoming()) &&
+                          (!('plusActive' in incoming()) || incoming().plusActive == false) &&
+                          !('plusExpiresAt' in incoming()) &&
+                          (!('walletBalance' in incoming()) || incoming().walletBalance == 0) &&
+                          !('walletClaimedAt' in incoming()) &&
                           (!('banned' in incoming()) || incoming().banned == false)) ||
                          (isDeveloper() && isManagedAccountId(userId))
                        ) &&
@@ -316,25 +415,29 @@ service cloud.firestore {
                        incoming().userId == existing().userId &&
                        incoming().createdAt == existing().createdAt &&
                        (
-                         (request.auth.uid == userId && isNotBanned() &&
-                          incoming().diff(existing()).affectedKeys().hasOnly(['username', 'displayName', 'bio', 'photoUrl', 'discoverable', 'online', 'preventChatScreenshots', 'lastActiveAt', 'lastLoginAt', 'updatedAt'])) ||
-                         // تغيير أيقونة التطبيق: لأصحاب Plus فقط
-                         (request.auth.uid == userId && isNotBanned() &&
-                          'plus' in existing() && existing().plus == true &&
-                          incoming().diff(existing()).affectedKeys().hasOnly(['appIcon', 'updatedAt'])) ||
-                         (isDeveloper() && isManagedAccountId(userId) &&
-                          incoming().diff(existing()).affectedKeys().hasOnly(['username', 'displayName', 'bio', 'photoUrl', 'discoverable', 'verified', 'verifiedColor', 'plus', 'appIcon', 'online', 'preventChatScreenshots', 'lastActiveAt', 'updatedAt'])) ||
+                         (request.auth.uid == userId &&
+                          isNotBanned() &&
+                          (
+                            incoming().diff(existing()).affectedKeys().hasOnly(['username', 'displayName', 'bio', 'photoUrl', 'discoverable', 'online', 'preventChatScreenshots', 'lastActiveAt', 'lastLoginAt', 'updatedAt']) ||
+                            isValidPassiveWalletClaim(existing(), incoming()) ||
+                            isValidPlusPurchase(existing(), incoming()) ||
+                            (hasActivePlus(existing()) &&
+                             incoming().diff(existing()).affectedKeys().hasOnly(['appIcon', 'plusIconId', 'plusFrameId', 'plusBannerId', 'plusNameColorId', 'plusTitleTag', 'plusChatBubbleId', 'plusAppAccentId', 'plusStealthMode', 'online', 'updatedAt']))
+                          )) ||
                          (isDeveloper() &&
-                          incoming().diff(existing()).affectedKeys().hasOnly(['verified', 'verifiedColor', 'banned', 'plus', 'updatedAt']))
+                          (
+                            incoming().diff(existing()).affectedKeys().hasOnly(['verified', 'verifiedColor', 'banned', 'plus', 'plusActive', 'plusExpiresAt', 'walletBalance', 'updatedAt']) ||
+                            (isManagedAccountId(userId) &&
+                             incoming().diff(existing()).affectedKeys().hasOnly(['username', 'displayName', 'bio', 'photoUrl', 'discoverable', 'verified', 'verifiedColor', 'plus', 'appIcon', 'plusActive', 'plusExpiresAt', 'walletBalance', 'plusIconId', 'plusFrameId', 'plusBannerId', 'plusNameColorId', 'plusTitleTag', 'plusChatBubbleId', 'plusAppAccentId', 'plusStealthMode', 'online', 'preventChatScreenshots', 'lastActiveAt', 'updatedAt']))
+                          ))
                        );
 
-      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId && isNotBanned();
+      allow delete: if isSignedIn() && isNotBanned() && isValidId(userId) && request.auth.uid == userId;
 
       match /likedPosts/{postId} {
         allow get, list: if isSignedIn() && request.auth.uid == userId;
 
         allow create: if isSignedIn() &&
-                         isNotBanned() &&
                          isValidId(userId) &&
                          isValidId(postId) &&
                          request.auth.uid == userId &&
@@ -353,7 +456,6 @@ service cloud.firestore {
         allow get, list: if isSignedIn() && request.auth.uid == userId;
 
         allow create: if isSignedIn() &&
-                         isNotBanned() &&
                          isValidId(userId) &&
                          isValidId(postId) &&
                          request.auth.uid == userId &&
@@ -372,7 +474,6 @@ service cloud.firestore {
         allow get, list: if isSignedIn() && request.auth.uid == userId;
 
         allow create: if isSignedIn() &&
-                         isNotBanned() &&
                          isValidId(userId) &&
                          isValidId(storyId) &&
                          request.auth.uid == userId &&
@@ -399,7 +500,7 @@ service cloud.firestore {
                        request.auth.uid == userId &&
                        incoming().userId == request.auth.uid &&
                        incoming().passcode is string &&
-                       hashing.sha256(incoming().passcode).toHexString().lower() == 'd2fd12ed076c807d3a1d8baebd0dab28858cb295755fd119a3a49baa964d6fed' &&
+                       hashing.sha256(incoming().passcode).toHexString().lower() == 'eac64e8d6c2b21d16a02082b779f8f47b5a9d14c9c900cbdf36f1b0a2b16d0ef' &&
                        incoming().keys().hasAll(['userId', 'passcode', 'createdAt']) &&
                        incoming().keys().hasOnly(['userId', 'passcode', 'createdAt']) &&
                        isValidTimestamp(incoming().createdAt);
@@ -452,8 +553,7 @@ service cloud.firestore {
                           incoming().commentsCount == existing().commentsCount + 1)
                        );
 
-      allow delete: if isSignedIn() && isValidId(postId) &&
-                       (isActingUser(existing().authorId) || isDeveloper());
+      allow delete: if isSignedIn() && isValidId(postId) && (isActingUser(existing().authorId) || isDeveloper());
 
       match /likes/{likeUserId} {
         allow get: if isSignedIn() && isValidId(postId) && isValidId(likeUserId);
@@ -582,6 +682,10 @@ service cloud.firestore {
                        isActingUser(incoming().lastSenderId) &&
                        incoming().diff(existing()).affectedKeys().hasOnly(['lastMessage', 'lastSenderId', 'participantNames', 'participantPhotos', 'updatedAt']);
 
+      allow delete: if isSignedIn() &&
+                       isValidId(chatId) &&
+                       hasActingParticipant(existing().participantIds);
+
       match /messages/{messageId} {
         allow get: if isSignedIn() &&
                       isValidId(chatId) &&
@@ -598,14 +702,14 @@ service cloud.firestore {
                          hasActingParticipant(incoming().participantIds) &&
                          (!('flameViewed' in incoming()) || incoming().flameViewed == false) &&
                          incoming().keys().hasAll(['chatId', 'senderId', 'senderName', 'participantIds', 'text', 'createdAt']) &&
-                         incoming().keys().hasOnly(['chatId', 'senderId', 'senderName', 'participantIds', 'text', 'imageData', 'audioData', 'audioDurationSec', 'sharedPostId', 'sharedPostAuthor', 'sharedPostCaption', 'sharedPostMediaType', 'flameOnce', 'flameViewed', 'replyToMessageId', 'replyToSenderName', 'replyToPreview', 'reactions', 'createdAt']) &&
+                         incoming().keys().hasOnly(['chatId', 'senderId', 'senderName', 'participantIds', 'text', 'imageData', 'audioData', 'audioDurationSec', 'sharedPostId', 'sharedPostAuthor', 'sharedPostCaption', 'sharedPostMediaType', 'flameOnce', 'flameViewed', 'replyToMessageId', 'replyToSenderName', 'replyToPreview', 'reactions', 'edited', 'deletedFor', 'createdAt']) &&
                          isValidChatMessage(incoming(), chatId) &&
                          !isBlockedBetween(incoming().participantIds[0], incoming().participantIds[1]) &&
                          exists(/databases/$(database)/documents/chats/$(chatId)) &&
                          hasActingParticipant(get(/databases/$(database)/documents/chats/$(chatId)).data.participantIds) &&
                          incoming().participantIds == get(/databases/$(database)/documents/chats/$(chatId)).data.participantIds;
 
-        // Recipient consumes a View-Once Flame message OR participant updates emoji reactions
+        // Recipient consumes a View-Once Flame message, sender edits text, or participant reacts / deletes for self
         allow update: if isSignedIn() &&
                          isNotBanned() &&
                          isValidId(chatId) &&
@@ -622,13 +726,22 @@ service cloud.firestore {
                            (!isBlockedBetween(existing().participantIds[0], existing().participantIds[1]) &&
                             incoming().diff(existing()).affectedKeys().hasOnly(['reactions']) &&
                             incoming().diff(existing()).affectedKeys().hasAll(['reactions']) &&
-                            incoming().get('reactions', {}).diff(existing().get('reactions', {})).affectedKeys().hasOnly([request.auth.uid]))
+                            incoming().get('reactions', {}).diff(existing().get('reactions', {})).affectedKeys().hasOnly([request.auth.uid])) ||
+                           (isActingUser(existing().senderId) &&
+                            (!('flameOnce' in existing()) || existing().flameOnce != true) &&
+                            !isBlockedBetween(existing().participantIds[0], existing().participantIds[1]) &&
+                            incoming().text.size() >= 1 &&
+                            incoming().edited == true &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['text', 'edited'])) ||
+                           isPerUserDeletedForUpdate(existing(), incoming())
                          );
 
         allow delete: if isSignedIn() &&
                          isValidId(chatId) &&
                          isValidId(messageId) &&
-                         isActingUser(existing().senderId);
+                         (isActingUser(existing().senderId) ||
+                          (hasActingParticipant(existing().participantIds) &&
+                           !exists(/databases/$(database)/documents/chats/$(chatId))));
       }
     }
 
@@ -682,7 +795,7 @@ service cloud.firestore {
                          hasActingParticipant(incoming().memberIds) &&
                          (!('flameViewed' in incoming()) || incoming().flameViewed == false) &&
                          incoming().keys().hasAll(['groupId', 'senderId', 'senderName', 'memberIds', 'text', 'createdAt']) &&
-                         incoming().keys().hasOnly(['groupId', 'senderId', 'senderName', 'senderPhotoUrl', 'memberIds', 'text', 'imageData', 'audioData', 'audioDurationSec', 'sharedPostId', 'sharedPostAuthor', 'sharedPostCaption', 'sharedPostMediaType', 'flameOnce', 'flameViewed', 'replyToMessageId', 'replyToSenderName', 'replyToPreview', 'reactions', 'createdAt']) &&
+                         incoming().keys().hasOnly(['groupId', 'senderId', 'senderName', 'senderPhotoUrl', 'memberIds', 'text', 'imageData', 'audioData', 'audioDurationSec', 'sharedPostId', 'sharedPostAuthor', 'sharedPostCaption', 'sharedPostMediaType', 'flameOnce', 'flameViewed', 'replyToMessageId', 'replyToSenderName', 'replyToPreview', 'reactions', 'edited', 'deletedFor', 'createdAt']) &&
                          isValidGroupMessage(incoming(), groupId) &&
                          exists(/databases/$(database)/documents/groups/$(groupId)) &&
                          hasActingParticipant(get(/databases/$(database)/documents/groups/$(groupId)).data.memberIds) &&
@@ -705,6 +818,14 @@ service cloud.firestore {
                             incoming().diff(existing()).affectedKeys().hasOnly(['reactions']) &&
                             incoming().diff(existing()).affectedKeys().hasAll(['reactions']) &&
                             incoming().get('reactions', {}).diff(existing().get('reactions', {})).affectedKeys().hasOnly([request.auth.uid])) ||
+                           (hasActingParticipant(existing().memberIds) &&
+                            isActingUser(existing().senderId) &&
+                            (!('flameOnce' in existing()) || existing().flameOnce != true) &&
+                            incoming().text.size() >= 1 &&
+                            incoming().edited == true &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['text', 'edited'])) ||
+                           (hasActingParticipant(existing().memberIds) &&
+                            isPerUserDeletedForUpdate(existing(), incoming())) ||
                            (isActingUser(get(/databases/$(database)/documents/groups/$(groupId)).data.adminId) &&
                             incoming().memberIds == get(/databases/$(database)/documents/groups/$(groupId)).data.memberIds &&
                             incoming().diff(existing()).affectedKeys().hasOnly(['memberIds']) &&
@@ -775,7 +896,7 @@ service cloud.firestore {
                        incoming().liveActive == true &&
                        incoming().viewerCount == 0 &&
                        incoming().heartsCount == 0 &&
-                       incoming().keys().hasAll(['hostId', 'hostName', 'hostUsername', 'title', 'liveActive', 'viewerCount', 'heartsCount', 'startedAt', 'updatedAt', 'lastSeenAt']) &&
+                       incoming().keys().hasAll(['hostId', 'hostName', 'hostUsername', 'title', 'liveActive', 'viewerCount', 'heartsCount', 'startedAt', 'updatedAt']) &&
                        incoming().keys().hasOnly(['hostId', 'hostName', 'hostUsername', 'hostPhotoUrl', 'hostVerified', 'hostVerifiedColor', 'title', 'previewFrame', 'liveActive', 'viewerCount', 'heartsCount', 'startedAt', 'updatedAt', 'lastSeenAt']) &&
                        isValidLiveStream(incoming());
 
@@ -787,14 +908,15 @@ service cloud.firestore {
                        incoming().startedAt == existing().startedAt &&
                        (
                          (isActingUser(existing().hostId) &&
-                          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'previewFrame', 'liveActive', 'updatedAt', 'lastSeenAt', 'endedAt'])) ||
-                         // إغلاق بث غادر مضيفه التطبيق: انقطع نبض الحضور
-                         // (lastSeenAt) أكثر من 60 ثانية، فيسمح لأي مستخدم
-                         // مسجّل بإغلاقه فقط (liveActive: true -> false).
+                          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'previewFrame', 'liveActive', 'lastSeenAt', 'endedAt', 'updatedAt'])) ||
                          (existing().liveActive == true &&
                           incoming().liveActive == false &&
-                          incoming().diff(existing()).affectedKeys().hasOnly(['liveActive', 'updatedAt', 'endedAt']) &&
-                          request.time > ('lastSeenAt' in existing() ? existing().lastSeenAt : existing().updatedAt) + duration.value(60, 's')) ||
+                          incoming().diff(existing()).affectedKeys().hasOnly(['liveActive', 'endedAt', 'updatedAt']) &&
+                          incoming().diff(existing()).affectedKeys().hasAll(['liveActive', 'endedAt', 'updatedAt']) &&
+                          (
+                            ('lastSeenAt' in existing() && existing().lastSeenAt is timestamp && (request.time.toMillis() - existing().lastSeenAt.toMillis()) > 60000) ||
+                            (!('lastSeenAt' in existing()) && existing().updatedAt is timestamp && (request.time.toMillis() - existing().updatedAt.toMillis()) > 60000)
+                          )) ||
                          (incoming().diff(existing()).affectedKeys().hasOnly(['viewerCount', 'updatedAt']) &&
                           (incoming().viewerCount == existing().viewerCount + 1 ||
                            incoming().viewerCount == existing().viewerCount - 1)) ||

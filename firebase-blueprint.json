@@ -13,9 +13,21 @@
         "discoverable": { "type": "boolean", "description": "Whether profile appears in user search" },
         "verified": { "type": "boolean", "description": "Verification badge assigned by developer" },
         "verifiedColor": { "type": "string", "description": "Color or style key for the verification badge" },
+        "plus": { "type": "boolean", "description": "Whether Plus membership is active" },
+        "appIcon": { "type": "string", "description": "Selected custom app icon key (Plus feature)" },
         "banned": { "type": "boolean", "description": "Whether account is banned by developer" },
         "online": { "type": "boolean", "description": "Whether user is currently connected" },
         "preventChatScreenshots": { "type": "boolean", "description": "Whether private DM screenshots are blocked for conversations with this user" },
+        "plusActive": { "type": "boolean", "description": "Whether midogram Plus membership was granted by developer" },
+        "plusExpiresAt": { "type": "integer", "description": "Epoch millis expiration for Plus membership, or omitted/0 for permanent" },
+        "plusIconId": { "type": "string", "description": "Selected Plus icon key (10 exclusive icons)" },
+        "plusFrameId": { "type": "string", "description": "Selected Plus avatar frame key (10 exclusive frames)" },
+        "plusBannerId": { "type": "string", "description": "Selected Plus profile banner decoration key" },
+        "plusNameColorId": { "type": "string", "description": "Selected Plus profile name gradient key" },
+        "plusTitleTag": { "type": "string", "description": "Custom Plus VIP profile title badge" },
+        "plusChatBubbleId": { "type": "string", "description": "Selected Plus outgoing chat bubble style" },
+        "plusAppAccentId": { "type": "string", "description": "Selected Plus app theme accent key" },
+        "plusStealthMode": { "type": "boolean", "description": "Plus stealth presence mode hiding online dot" },
         "lastActiveAt": { "type": "string", "format": "date-time", "description": "Last heartbeat/presence timestamp" },
         "lastLoginAt": { "type": "string", "format": "date-time", "description": "Most recent sign-in timestamp" },
         "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on create" },
@@ -173,6 +185,8 @@
         "replyToSenderName": { "type": "string" },
         "replyToPreview": { "type": "string" },
         "reactions": { "type": "object" },
+        "edited": { "type": "boolean" },
+        "deletedFor": { "type": "object" },
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["chatId", "senderId", "senderName", "participantIds", "text", "createdAt"]
@@ -217,6 +231,8 @@
         "replyToSenderName": { "type": "string" },
         "replyToPreview": { "type": "string" },
         "reactions": { "type": "object" },
+        "edited": { "type": "boolean" },
+        "deletedFor": { "type": "object" },
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["groupId", "senderId", "senderName", "memberIds", "text", "createdAt"]
@@ -238,7 +254,9 @@
         "viewerCount": { "type": "integer" },
         "heartsCount": { "type": "integer" },
         "startedAt": { "type": "string", "format": "date-time" },
-        "updatedAt": { "type": "string", "format": "date-time" }
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "lastSeenAt": { "type": "string", "format": "date-time" },
+        "endedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["hostId", "hostName", "hostUsername", "title", "liveActive", "viewerCount", "heartsCount", "startedAt", "updatedAt"]
     },
@@ -346,9 +364,25 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["blockerId", "blockedId", "createdAt"]
+    },
+    "AppVersionConfig": {
+      "title": "AppVersionConfig",
+      "description": "Remote forced-update version threshold config",
+      "type": "object",
+      "properties": {
+        "minVersionCode": { "type": "integer" },
+        "latestVersionCode": { "type": "integer" },
+        "updateUrl": { "type": "string" },
+        "message": { "type": "string" }
+      },
+      "required": ["minVersionCode"]
     }
   },
   "firestore": {
+    "/appConfig/version": {
+      "schema": { "$ref": "#/entities/AppVersionConfig" },
+      "description": "Public read-only forced update configuration"
+    },
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserProfile" },
       "description": "Public user profiles with verification, ban, and online status"

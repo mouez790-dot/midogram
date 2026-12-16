@@ -1,8 +1,9 @@
+import { useEffect, useState } from 'react';
+
 // أيقونة التطبيق القابلة للتغيير — ميزة Plus.
 // في نسخة الويب الحالية يبدّل هذا الاختيار favicon وapple-touch-icon
 // وأيقونات الـ Web App Manifest ديناميكيًا (تظهر عند تثبيت التطبيق من
-// المتصفح على الشاشة الرئيسية). أيقونة اللانشر في تطبيق Android الأصلي
-// تحتاج activity-alias — انظر قسم «تغيير أيقونة التطبيق (Plus)» في README.
+// المتصفح على الشاشة الرئيسية)، كما يتحدث شعار التطبيق داخل الواجهة مباشرة.
 
 export interface AppIconOption {
   key: string;
@@ -17,12 +18,24 @@ export const APP_ICON_OPTIONS: AppIconOption[] = [
   { key: 'midnight', label: 'ليلي', src: '/icons/icon-midnight.svg', type: 'image/svg+xml' },
   { key: 'rose', label: 'وردي', src: '/icons/icon-rose.svg', type: 'image/svg+xml' },
   { key: 'mint', label: 'نعناعي', src: '/icons/icon-mint.svg', type: 'image/svg+xml' },
+  { key: 'sunset', label: 'غروب', src: '/icons/icon-sunset.svg', type: 'image/svg+xml' },
+  { key: 'royal', label: 'ملكي', src: '/icons/icon-royal.svg', type: 'image/svg+xml' },
+  { key: 'neon', label: 'نيون', src: '/icons/icon-neon.svg', type: 'image/svg+xml' },
 ];
 
 const STORAGE_KEY = 'midogram-app-icon';
+const ICON_CHANGE_EVENT = 'midogram-app-icon-changed';
 
 export function resolveAppIcon(key: string | null | undefined): AppIconOption {
   return APP_ICON_OPTIONS.find((o) => o.key === key) ?? APP_ICON_OPTIONS[0];
+}
+
+export function getCachedAppIconKey(): string {
+  try {
+    return localStorage.getItem(STORAGE_KEY) || 'default';
+  } catch {
+    return 'default';
+  }
 }
 
 function setLink(rel: string, href: string, type?: string): void {
@@ -63,13 +76,26 @@ export function applyAppIcon(key: string | null | undefined): void {
   } catch {
     // التخزين المحلي غير متاح — الاختيار محفوظ في Firestore على أي حال.
   }
+  window.dispatchEvent(new CustomEvent<string>(ICON_CHANGE_EVENT, { detail: icon.key }));
 }
 
 /** تطبيق الاختيار المحفوظ محليًا فورًا قبل تحميل البروفايل من Firestore. */
 export function applyCachedAppIcon(): void {
-  try {
-    applyAppIcon(localStorage.getItem(STORAGE_KEY));
-  } catch {
-    applyAppIcon('default');
-  }
+  applyAppIcon(getCachedAppIconKey());
+}
+
+/** Hook تفاعلي يرجع الأيقونة النشطة حاليًا ويتحدث تلقائيًا عند تغييرها. */
+export function useActiveAppIcon(): AppIconOption {
+  const [iconKey, setIconKey] = useState<string>(() => getCachedAppIconKey());
+
+  useEffect(() => {
+    const onIconChanged = (ev: Event) => {
+      const custom = ev as CustomEvent<string>;
+      setIconKey(custom.detail || getCachedAppIconKey());
+    };
+    window.addEventListener(ICON_CHANGE_EVENT, onIconChanged);
+    return () => window.removeEventListener(ICON_CHANGE_EVENT, onIconChanged);
+  }, []);
+
+  return resolveAppIcon(iconKey);
 }

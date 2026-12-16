@@ -9,6 +9,7 @@ import {
   X,
 } from 'lucide-react';
 import { useSocial } from '../context/SocialContext';
+import { useActiveAppIcon } from '../services/appIcon';
 import type { Post, Story, UserProfile } from '../types/social';
 import {
   CommentsModal,
@@ -101,9 +102,7 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
       {/* Top Instagram-style Header */}
       <header className="sticky top-0 z-20 bg-white/95 dark:bg-black/95 backdrop-blur border-b border-[#EFEFEF] dark:border-[#1F1F1F]">
         <div className="max-w-[640px] mx-auto px-4 py-2.5 flex items-center justify-between">
-          <span className="font-hello text-[28px] leading-none tracking-tight select-none">
-            midogram
-          </span>
+          <FeedBrandWordmark />
 
           <div className="flex items-center gap-0.5">
             <button
@@ -404,6 +403,20 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
           </div>
         </div>
       )}
+    </div>
+  );
+};
+
+const FeedBrandWordmark: React.FC = () => {
+  const activeIcon = useActiveAppIcon();
+  return (
+    <div className="flex items-center gap-2 select-none">
+      <img
+        src={activeIcon.src}
+        alt="midogram"
+        className="w-7 h-7 rounded-lg object-cover shadow-xs"
+      />
+      <span className="font-hello text-[28px] leading-none tracking-tight">midogram</span>
     </div>
   );
 };

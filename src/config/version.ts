@@ -7,5 +7,5 @@
  * 3. انشر البناء الجديد، ثم حدّث مستند appConfig/version في Firestore
  *    حتى تُجبَر الإصدارات القديمة على التحديث (انظر قسم «التحديث الإجباري» في README).
  */
-export const CURRENT_VERSION_CODE = 1;
-export const CURRENT_VERSION_NAME = '1.0.0';
+export const CURRENT_VERSION_CODE = 3;
+export const CURRENT_VERSION_NAME = '1.1.1';

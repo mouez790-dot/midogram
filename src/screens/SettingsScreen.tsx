@@ -12,6 +12,7 @@ import {
   LogOut,
   Moon,
   Palette,
+  Rocket,
   Shield,
   ShieldAlert,
   ShieldCheck,
@@ -25,6 +26,8 @@ import type { UserProfile } from '../types/social';
 import { encodeAvatarFileToBase64, formatRelativeArabicTime } from '../utils/media';
 import { BadgeColorPickerSheet, UserAvatar, VerifiedBadge } from '../components/CommonComponents';
 import { APP_ICON_OPTIONS, resolveAppIcon } from '../services/appIcon';
+import { CURRENT_VERSION_CODE, CURRENT_VERSION_NAME } from '../config/version';
+import { useForcedUpdateCheck } from '../services/appUpdate';
 
 interface SettingsScreenProps {
   onBack: () => void;
@@ -38,6 +41,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ onBack, onOpenSa
     activeAccountId,
     personalUserId,
     isDeveloper,
+    hasPlusAccess,
     managedAccounts,
     developerUsersState,
     loginEventsState,
@@ -51,7 +55,9 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ onBack, onOpenSa
     setUserVerified,
     setUserBanned,
     setUserPlus,
+    setUserWalletBalance,
     setAppIcon,
+    publishAppVersionConfig,
     signOut,
   } = useSocial();
 
@@ -72,6 +78,10 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ onBack, onOpenSa
   const [devTab, setDevTab] = useState<0 | 1 | 2>(0);
   const [badgePickerTarget, setBadgePickerTarget] = useState<UserProfile | null>(null);
   const [banTarget, setBanTarget] = useState<UserProfile | null>(null);
+  const [releaseUrl, setReleaseUrl] = useState('');
+  const [releaseMessage, setReleaseMessage] = useState('');
+  const [publishingRelease, setPublishingRelease] = useState(false);
+  const versionStatus = useForcedUpdateCheck();
   const [notifPerm, setNotifPerm] = useState<NotificationPermission>(
     typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'denied'
   );
@@ -315,28 +325,28 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ onBack, onOpenSa
               <span>تغيير أيقونة التطبيق</span>
             </div>
             <span className="px-2 py-0.5 rounded-full bg-[#F5C518]/15 text-[#B8860B] dark:text-[#F5C518] text-[10px] font-extrabold">
-              Plus
+              {hasPlusAccess ? 'Plus مفعّل' : 'Plus'}
             </span>
           </div>
           <p className="text-xs text-[#737373] dark:text-[#A8A8A8]">
-            {personalProfile.plus
-              ? 'اختر شكل أيقونة midogram على جهازك.'
-              : 'هذه الميزة خاصة بمشتركي Plus. رقِّ حسابك لتغيير أيقونة التطبيق.'}
+            {hasPlusAccess
+              ? 'اختر شكل أيقونة midogram — يتغير الشعار داخل التطبيق وأيقونة التثبيت والمتصفح فوراً.'
+              : 'هذه الميزة خاصة بمشتركي Plus. يمكنك شراؤها من المحفظة أو ترقية حسابك لتغيير أيقونة التطبيق.'}
           </p>
-          <div className="grid grid-cols-5 gap-2">
+          <div className="grid grid-cols-4 gap-2">
             {APP_ICON_OPTIONS.map((opt) => {
               const selected =
-                resolveAppIcon(personalProfile.plus ? personalProfile.appIcon : 'default').key ===
+                resolveAppIcon(hasPlusAccess ? personalProfile.appIcon : 'default').key ===
                 opt.key;
-              const locked = !personalProfile.plus && opt.key !== 'default';
+              const locked = !hasPlusAccess && opt.key !== 'default';
               return (
                 <button
                   key={opt.key}
                   type="button"
                   aria-label={`أيقونة ${opt.label}`}
                   onClick={() => {
-                    if (!personalProfile.plus) {
-                      showToast('تغيير الأيقونة ميزة Plus — رقِّ حسابك أولاً');
+                    if (!hasPlusAccess) {
+                      showToast('تغيير الأيقونة ميزة Plus — اشترك من المحفظة أولاً');
                       return;
                     }
                     if (!selected) void setAppIcon(opt.key);
@@ -379,7 +389,9 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ onBack, onOpenSa
             <Info className="w-4 h-4 text-[#0095F6]" />
             <span>حول midogram والمساعدة</span>
           </span>
-          <span className="text-xs text-[#737373]">v1.0</span>
+          <span dir="ltr" className="text-xs text-[#737373]">
+            v{CURRENT_VERSION_NAME} (#{CURRENT_VERSION_CODE})
+          </span>
         </button>
 
         {/* Developer Mode */}
@@ -420,6 +432,60 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ onBack, onOpenSa
                 <MetricBox label="متصلون" value={onlineUsers.length} color="text-[#1CD14F]" />
                 <MetricBox label="موثقون" value={verifiedCount} color="text-[#0095F6]" />
                 <MetricBox label="محظورون" value={bannedCount} color="text-[#FF3040]" />
+              </div>
+
+              {/* Developer Release / Force Update Control */}
+              <div className="rounded-xl border border-[#0095F6]/30 bg-[#0095F6]/5 p-3 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 text-xs font-extrabold">
+                    <Rocket className="w-4 h-4 text-[#0095F6]" />
+                    <span>إطلاق التحديث وإلزام النسخ القديمة</span>
+                  </div>
+                  <span dir="ltr" className="text-[11px] font-bold text-[#0095F6]">
+                    v{CURRENT_VERSION_NAME} (#{CURRENT_VERSION_CODE})
+                  </span>
+                </div>
+                <p className="text-[11px] text-[#737373] dark:text-[#A8A8A8]">
+                  الحد الأدنى المفعل حالياً في السيرفر:{' '}
+                  {versionStatus.minVersionCode
+                    ? `#${versionStatus.minVersionCode}${versionStatus.latestVersionName ? ` (v${versionStatus.latestVersionName})` : ''}`
+                    : 'غير مضبوط بعد'}
+                </p>
+                <input
+                  type="url"
+                  value={releaseUrl}
+                  onChange={(e) => setReleaseUrl(e.target.value)}
+                  placeholder="رابط التحديث (اختياري، مثل رابط GitHub أو التطبيق)"
+                  dir="ltr"
+                  className="w-full h-9 px-3 rounded-lg bg-white dark:bg-[#1E1E1E] border border-[#DBDBDB] dark:border-[#262626] text-xs outline-none focus:border-[#0095F6]"
+                />
+                <input
+                  type="text"
+                  value={releaseMessage}
+                  onChange={(e) => setReleaseMessage(e.target.value)}
+                  placeholder="رسالة اختيارية تظهر على لافتة التحديث..."
+                  className="w-full h-9 px-3 rounded-lg bg-white dark:bg-[#1E1E1E] border border-[#DBDBDB] dark:border-[#262626] text-xs outline-none focus:border-[#0095F6]"
+                />
+                <button
+                  type="button"
+                  disabled={publishingRelease}
+                  onClick={async () => {
+                    setPublishingRelease(true);
+                    await publishAppVersionConfig({
+                      minVersionCode: CURRENT_VERSION_CODE,
+                      latestVersionCode: CURRENT_VERSION_CODE,
+                      latestVersionName: CURRENT_VERSION_NAME,
+                      updateUrl: releaseUrl,
+                      message: releaseMessage,
+                    });
+                    setPublishingRelease(false);
+                  }}
+                  className="w-full h-9 rounded-lg bg-[#0095F6] text-white text-xs font-extrabold disabled:opacity-50 cursor-pointer"
+                >
+                  {publishingRelease
+                    ? 'جاري النشر...'
+                    : `إلزام الجميع بالتحديث إلى v${CURRENT_VERSION_NAME} (#${CURRENT_VERSION_CODE})`}
+                </button>
               </div>
 
               {/* Managed Official Accounts Switcher */}
@@ -504,10 +570,21 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ onBack, onOpenSa
                             <span className="truncate">{u.displayName}</span>
                             {u.verified && <VerifiedBadge size={12} colorKey={u.verifiedColor} />}
                           </p>
-                          <p className="text-[11px] text-[#737373] truncate">@{u.username}</p>
+                          <p className="text-[11px] text-[#737373] truncate">
+                            @{u.username} · ${(u.walletBalance ?? 0).toLocaleString('en-US')}
+                          </p>
                         </div>
                       </div>
-                      <div className="flex items-center gap-1 shrink-0">
+                      <div className="flex items-center gap-1 flex-wrap justify-end shrink-0">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void setUserWalletBalance(u.userId, (u.walletBalance ?? 0) + 500)
+                          }
+                          className="px-2 py-1 rounded-lg bg-[#10B981]/15 text-[#10B981] text-[11px] font-bold cursor-pointer"
+                        >
+                          +500$
+                        </button>
                         <button
                           type="button"
                           onClick={() => setUserPlus(u.userId, !u.plus)}

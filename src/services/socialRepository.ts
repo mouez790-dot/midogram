@@ -10,6 +10,7 @@ import {
   onSnapshot,
   orderBy,
   query,
+  runTransaction,
   serverTimestamp,
   setDoc,
   Timestamp,
@@ -69,6 +70,13 @@ function mapUserDoc(id: string, data: Record<string, unknown>): UserProfile {
     verified: Boolean(data.verified ?? false),
     verifiedColor: (data.verifiedColor as string | undefined) ?? null,
     plus: Boolean(data.plus ?? false),
+    plusActive: Boolean(data.plusActive ?? false),
+    plusExpiresAt: typeof data.plusExpiresAt === 'number' ? data.plusExpiresAt : null,
+    walletBalance:
+      typeof data.walletBalance === 'number' && Number.isFinite(data.walletBalance)
+        ? Math.max(0, Math.floor(data.walletBalance))
+        : 0,
+    walletClaimedAt: (data.walletClaimedAt as Timestamp | undefined) ?? null,
     appIcon: (data.appIcon as string | undefined) ?? null,
     banned: Boolean(data.banned ?? false),
     online: Boolean(data.online ?? false),
@@ -668,6 +676,123 @@ export async function setUserBanned(targetUserId: string, banned: boolean): Prom
     });
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+/** تعديل رصيد المحفظة لأي مستخدم — مسموح للمطور فقط. */
+export async function setUserWalletBalance(targetUserId: string, nextBalance: number): Promise<void> {
+  requireUid();
+  const path = `users/${targetUserId}`;
+  try {
+    const cleanBalance = Math.max(0, Math.floor(nextBalance));
+    await updateDoc(doc(db, 'users', targetUserId), {
+      walletBalance: cleanBalance,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+/** تهيئة أو حفظ أرباح عداد المحفظة ($1 في كل ثانية) بشكل متوافق مع قواعد الأمان. */
+export async function syncWalletEarnings(gainDollars: number): Promise<number> {
+  const uid = requireUid();
+  const path = `users/${uid}`;
+  try {
+    const cleanGain = Math.max(0, Math.min(60, Math.floor(gainDollars)));
+    const nextBalance = await runTransaction(db, async (tx) => {
+      const userRef = doc(db, 'users', uid);
+      const snap = await tx.get(userRef);
+      if (!snap.exists()) return 0;
+      const data = snap.data() as Record<string, unknown>;
+      const currentBalance =
+        typeof data.walletBalance === 'number' && Number.isFinite(data.walletBalance)
+          ? Math.max(0, Math.floor(data.walletBalance))
+          : 0;
+      const hasClaimedAt = Boolean(data.walletClaimedAt);
+      const added = hasClaimedAt ? cleanGain : 0;
+      const updated = currentBalance + added;
+      tx.update(userRef, {
+        walletBalance: updated,
+        walletClaimedAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      return updated;
+    });
+    return nextBalance;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+/** شراء اشتراك Plus مؤقت من رصيد المحفظة: 1 ساعة بـ 100$ أو أسبوع بـ 1000$. */
+export async function purchasePlusWithWallet(plan: '1h' | '1w'): Promise<number> {
+  const uid = requireUid();
+  const path = `users/${uid}`;
+  const cost = plan === '1h' ? 100 : 1000;
+  const durationMs = plan === '1h' ? 3_600_000 : 604_800_000;
+  try {
+    const expiresAt = await runTransaction(db, async (tx) => {
+      const userRef = doc(db, 'users', uid);
+      const snap = await tx.get(userRef);
+      if (!snap.exists()) {
+        throw new Error('لم يتم العثور على الحساب.');
+      }
+      const data = snap.data() as Record<string, unknown>;
+      const currentBalance =
+        typeof data.walletBalance === 'number' && Number.isFinite(data.walletBalance)
+          ? Math.max(0, Math.floor(data.walletBalance))
+          : 0;
+      if (currentBalance < cost) {
+        throw new Error(`رصيدك غير كافٍ. تحتاج إلى ${cost}$ لشراء هذه الباقة.`);
+      }
+      const now = Date.now();
+      const existingExp =
+        data.plusActive === true &&
+        typeof data.plusExpiresAt === 'number' &&
+        data.plusExpiresAt > now
+          ? data.plusExpiresAt
+          : now;
+      const nextExpiresAt = existingExp + durationMs;
+      tx.update(userRef, {
+        walletBalance: currentBalance - cost,
+        plusActive: true,
+        plusExpiresAt: nextExpiresAt,
+        updatedAt: serverTimestamp(),
+      });
+      return nextExpiresAt;
+    });
+    return expiresAt;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+export async function publishAppVersionConfig(params: {
+  minVersionCode: number;
+  latestVersionCode: number;
+  latestVersionName: string;
+  updateUrl?: string;
+  message?: string;
+}): Promise<void> {
+  requireUid();
+  const path = 'appConfig/version';
+  try {
+    const cleanMin = Math.max(1, Math.floor(params.minVersionCode));
+    const cleanLatest = Math.max(cleanMin, Math.floor(params.latestVersionCode));
+    const cleanName = params.latestVersionName.trim().slice(0, 32);
+    const cleanUrl = (params.updateUrl || '').trim().slice(0, 500);
+    const cleanMsg = (params.message || '').trim().slice(0, 300);
+    await setDoc(doc(db, 'appConfig', 'version'), {
+      minVersionCode: cleanMin,
+      latestVersionCode: cleanLatest,
+      latestVersionName: cleanName,
+      updateUrl: cleanUrl,
+      ...(cleanMsg ? { message: cleanMsg } : {}),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, path);
   }
 }
 
