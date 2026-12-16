@@ -95,6 +95,10 @@ export interface UserProfile {
   discoverable: boolean;
   verified: boolean;
   verifiedColor?: string | null;
+  /** اشتراك Plus — يمنحه المطور فقط (انظر firestore.rules). */
+  plus?: boolean;
+  /** مفتاح أيقونة التطبيق المختارة (ميزة Plus) — انظر services/appIcon.ts. */
+  appIcon?: string | null;
   banned: boolean;
   online: boolean;
   preventChatScreenshots: boolean;

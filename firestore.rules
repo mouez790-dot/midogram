@@ -59,6 +59,8 @@ service cloud.firestore {
              (!('verified' in data) || data.verified is bool) &&
              (!('verifiedColor' in data) || (data.verifiedColor is string && data.verifiedColor.size() >= 1 && data.verifiedColor.size() <= 24)) &&
              (!('banned' in data) || data.banned is bool) &&
+             (!('plus' in data) || data.plus is bool) &&
+             (!('appIcon' in data) || (data.appIcon is string && data.appIcon.size() >= 1 && data.appIcon.size() <= 24)) &&
              (!('online' in data) || data.online is bool) &&
              (!('preventChatScreenshots' in data) || data.preventChatScreenshots is bool) &&
              (!('lastActiveAt' in data) || isValidTimestamp(data.lastActiveAt)) &&
@@ -296,11 +298,13 @@ service cloud.firestore {
                        isValidId(userId) &&
                        incoming().userId == userId &&
                        incoming().keys().hasAll(['userId', 'username', 'displayName', 'discoverable', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['userId', 'username', 'displayName', 'bio', 'photoUrl', 'discoverable', 'verified', 'verifiedColor', 'banned', 'online', 'preventChatScreenshots', 'lastActiveAt', 'lastLoginAt', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'username', 'displayName', 'bio', 'photoUrl', 'discoverable', 'verified', 'verifiedColor', 'banned', 'plus', 'appIcon', 'online', 'preventChatScreenshots', 'lastActiveAt', 'lastLoginAt', 'createdAt', 'updatedAt']) &&
                        (
                          (request.auth.uid == userId &&
                           (!('verified' in incoming()) || incoming().verified == false) &&
                           !('verifiedColor' in incoming()) &&
+                          (!('plus' in incoming()) || incoming().plus == false) &&
+                          !('appIcon' in incoming()) &&
                           (!('banned' in incoming()) || incoming().banned == false)) ||
                          (isDeveloper() && isManagedAccountId(userId))
                        ) &&
@@ -314,10 +318,14 @@ service cloud.firestore {
                        (
                          (request.auth.uid == userId &&
                           incoming().diff(existing()).affectedKeys().hasOnly(['username', 'displayName', 'bio', 'photoUrl', 'discoverable', 'online', 'preventChatScreenshots', 'lastActiveAt', 'lastLoginAt', 'updatedAt'])) ||
+                         // تغيير أيقونة التطبيق: لأصحاب Plus فقط
+                         (request.auth.uid == userId &&
+                          'plus' in existing() && existing().plus == true &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['appIcon', 'updatedAt'])) ||
                          (isDeveloper() && isManagedAccountId(userId) &&
-                          incoming().diff(existing()).affectedKeys().hasOnly(['username', 'displayName', 'bio', 'photoUrl', 'discoverable', 'verified', 'verifiedColor', 'online', 'preventChatScreenshots', 'lastActiveAt', 'updatedAt'])) ||
+                          incoming().diff(existing()).affectedKeys().hasOnly(['username', 'displayName', 'bio', 'photoUrl', 'discoverable', 'verified', 'verifiedColor', 'plus', 'appIcon', 'online', 'preventChatScreenshots', 'lastActiveAt', 'updatedAt'])) ||
                          (isDeveloper() &&
-                          incoming().diff(existing()).affectedKeys().hasOnly(['verified', 'verifiedColor', 'banned', 'updatedAt']))
+                          incoming().diff(existing()).affectedKeys().hasOnly(['verified', 'verifiedColor', 'banned', 'plus', 'updatedAt']))
                        );
 
       allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;

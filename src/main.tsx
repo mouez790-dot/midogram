@@ -4,6 +4,9 @@ import './index.css';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { SocialProvider } from './context/SocialContext';
 import App from './App';
+import { applyCachedAppIcon } from './services/appIcon';
+
+applyCachedAppIcon();
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

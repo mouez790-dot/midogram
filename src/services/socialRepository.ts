@@ -68,6 +68,8 @@ function mapUserDoc(id: string, data: Record<string, unknown>): UserProfile {
     discoverable: Boolean(data.discoverable ?? true),
     verified: Boolean(data.verified ?? false),
     verifiedColor: (data.verifiedColor as string | undefined) ?? null,
+    plus: Boolean(data.plus ?? false),
+    appIcon: (data.appIcon as string | undefined) ?? null,
     banned: Boolean(data.banned ?? false),
     online: Boolean(data.online ?? false),
     preventChatScreenshots: Boolean(data.preventChatScreenshots ?? false),
@@ -622,6 +624,33 @@ export async function setUserVerified(
     await updateDoc(doc(db, 'users', targetUserId), {
       verified,
       verifiedColor: verified && cleanColor ? cleanColor : deleteField(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+export async function setUserPlus(targetUserId: string, plus: boolean): Promise<void> {
+  requireUid();
+  const path = `users/${targetUserId}`;
+  try {
+    await updateDoc(doc(db, 'users', targetUserId), {
+      plus,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+/** حفظ أيقونة التطبيق المختارة — القواعد تسمح بها لأصحاب Plus فقط. */
+export async function setAppIcon(iconKey: string): Promise<void> {
+  const uid = requireUid();
+  const path = `users/${uid}`;
+  try {
+    await updateDoc(doc(db, 'users', uid), {
+      appIcon: iconKey.slice(0, 24),
       updatedAt: serverTimestamp(),
     });
   } catch (err) {

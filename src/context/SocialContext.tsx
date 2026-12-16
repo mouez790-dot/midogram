@@ -3,6 +3,7 @@ import { onAuthStateChanged, type User } from 'firebase/auth';
 import { auth, testConnection } from '../firebase';
 import { useAppPreferences } from '../services/preferences';
 import * as repo from '../services/socialRepository';
+import { applyAppIcon } from '../services/appIcon';
 import {
   OFFICIAL_MANAGED_ACCOUNT_IDS,
   type CommunityRoom,
@@ -167,6 +168,8 @@ interface SocialContextValue {
     verifiedColor?: string | null
   ) => Promise<void>;
   setUserBanned: (targetUserId: string, banned: boolean) => Promise<void>;
+  setUserPlus: (targetUserId: string, plus: boolean) => Promise<void>;
+  setAppIcon: (iconKey: string) => Promise<boolean>;
 }
 
 const SocialContext = createContext<SocialContextValue | null>(null);
@@ -181,6 +184,8 @@ const EMPTY_PROFILE: UserProfile = {
   discoverable: true,
   verified: false,
   verifiedColor: null,
+  plus: false,
+  appIcon: null,
   banned: false,
   online: true,
   preventChatScreenshots: false,
@@ -1043,6 +1048,40 @@ export const SocialProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     [showToast]
   );
 
+  const setUserPlus = useCallback(
+    async (targetUserId: string, plus: boolean) => {
+      try {
+        await repo.setUserPlus(targetUserId, plus);
+        showToast(plus ? 'تم تفعيل Plus للحساب' : 'تم إلغاء Plus عن الحساب');
+      } catch (err) {
+        showToast(friendlyError(err));
+      }
+    },
+    [showToast]
+  );
+
+  const setAppIcon = useCallback(
+    async (iconKey: string): Promise<boolean> => {
+      try {
+        await repo.setAppIcon(iconKey);
+        applyAppIcon(iconKey);
+        showToast('تم تغيير أيقونة التطبيق');
+        return true;
+      } catch (err) {
+        showToast(friendlyError(err));
+        return false;
+      }
+    },
+    [showToast]
+  );
+
+  // تطبيق أيقونة Plus المحفوظة في البروفايل عند تسجيل الدخول،
+  // والرجوع للأصلية إذا لم يكن عند المستخدم Plus.
+  useEffect(() => {
+    if (!personalProfile.userId) return;
+    applyAppIcon(personalProfile.plus ? personalProfile.appIcon : 'default');
+  }, [personalProfile.userId, personalProfile.plus, personalProfile.appIcon]);
+
   const value: SocialContextValue = {
     authReady,
     firebaseUser,
@@ -1120,6 +1159,8 @@ export const SocialProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     unlockDeveloperMode,
     setUserVerified,
     setUserBanned,
+    setUserPlus,
+    setAppIcon,
   };
 
   return <SocialContext.Provider value={value}>{children}</SocialContext.Provider>;

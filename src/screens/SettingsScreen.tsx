@@ -6,7 +6,9 @@ import {
   Camera,
   Check,
   Info,
+  Crown,
   KeyRound,
+  Lock,
   LogOut,
   Moon,
   Palette,
@@ -22,6 +24,7 @@ import { useAppPreferences, type AppThemeMode } from '../services/preferences';
 import type { UserProfile } from '../types/social';
 import { encodeAvatarFileToBase64, formatRelativeArabicTime } from '../utils/media';
 import { BadgeColorPickerSheet, UserAvatar, VerifiedBadge } from '../components/CommonComponents';
+import { APP_ICON_OPTIONS, resolveAppIcon } from '../services/appIcon';
 
 interface SettingsScreenProps {
   onBack: () => void;
@@ -47,6 +50,8 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ onBack, onOpenSa
     switchActingAccount,
     setUserVerified,
     setUserBanned,
+    setUserPlus,
+    setAppIcon,
     signOut,
   } = useSocial();
 
@@ -301,6 +306,68 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ onBack, onOpenSa
           />
         </section>
 
+        {/* App Icon (Plus) */}
+        <section className="rounded-2xl bg-white dark:bg-[#121212] border border-[#EFEFEF] dark:border-[#242424] p-4 space-y-3">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2 text-sm font-extrabold">
+              <Crown className="w-4 h-4 text-[#F5C518]" />
+              <span>تغيير أيقونة التطبيق</span>
+            </div>
+            <span className="px-2 py-0.5 rounded-full bg-[#F5C518]/15 text-[#B8860B] dark:text-[#F5C518] text-[10px] font-extrabold">
+              Plus
+            </span>
+          </div>
+          <p className="text-xs text-[#737373] dark:text-[#A8A8A8]">
+            {personalProfile.plus
+              ? 'اختر شكل أيقونة midogram على جهازك.'
+              : 'هذه الميزة خاصة بمشتركي Plus. رقِّ حسابك لتغيير أيقونة التطبيق.'}
+          </p>
+          <div className="grid grid-cols-5 gap-2">
+            {APP_ICON_OPTIONS.map((opt) => {
+              const selected =
+                resolveAppIcon(personalProfile.plus ? personalProfile.appIcon : 'default').key ===
+                opt.key;
+              const locked = !personalProfile.plus && opt.key !== 'default';
+              return (
+                <button
+                  key={opt.key}
+                  type="button"
+                  aria-label={`أيقونة ${opt.label}`}
+                  onClick={() => {
+                    if (!personalProfile.plus) {
+                      showToast('تغيير الأيقونة ميزة Plus — رقِّ حسابك أولاً');
+                      return;
+                    }
+                    if (!selected) void setAppIcon(opt.key);
+                  }}
+                  className={`relative rounded-2xl border p-1.5 flex flex-col items-center gap-1 cursor-pointer ${
+                    selected
+                      ? 'border-[#0095F6] bg-[#0095F6]/10'
+                      : 'border-[#DBDBDB] dark:border-[#262626]'
+                  }`}
+                >
+                  <img
+                    src={opt.src}
+                    alt={opt.label}
+                    className={`w-11 h-11 rounded-xl object-cover ${locked ? 'opacity-50' : ''}`}
+                  />
+                  <span className="text-[10px] font-bold">{opt.label}</span>
+                  {locked && (
+                    <span className="absolute top-1 left-1 w-4 h-4 rounded-full bg-black/60 text-white flex items-center justify-center">
+                      <Lock className="w-2.5 h-2.5" />
+                    </span>
+                  )}
+                  {selected && (
+                    <span className="absolute top-1 right-1 w-4 h-4 rounded-full bg-[#0095F6] text-white flex items-center justify-center">
+                      <Check className="w-2.5 h-2.5" />
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
         {/* About */}
         <button
           type="button"
@@ -440,6 +507,17 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ onBack, onOpenSa
                         </div>
                       </div>
                       <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setUserPlus(u.userId, !u.plus)}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
+                            u.plus
+                              ? 'bg-[#F5C518]/20 text-[#B8860B] dark:text-[#F5C518]'
+                              : 'bg-[#F5F5F5] dark:bg-[#1E1E1E] text-[#737373]'
+                          }`}
+                        >
+                          {u.plus ? 'Plus ✓' : 'Plus'}
+                        </button>
                         <button
                           type="button"
                           onClick={() => setBadgePickerTarget(u)}
