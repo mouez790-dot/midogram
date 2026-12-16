@@ -237,7 +237,9 @@ service cloud.firestore {
              data.viewerCount is int && data.viewerCount >= 0 &&
              data.heartsCount is int && data.heartsCount >= 0 &&
              isValidTimestamp(data.startedAt) &&
-             isValidTimestamp(data.updatedAt);
+             isValidTimestamp(data.updatedAt) &&
+             (!('lastSeenAt' in data) || isValidTimestamp(data.lastSeenAt)) &&
+             (!('endedAt' in data) || isValidTimestamp(data.endedAt));
     }
 
     function isValidLiveComment(data, streamId) {
@@ -760,8 +762,8 @@ service cloud.firestore {
                        incoming().liveActive == true &&
                        incoming().viewerCount == 0 &&
                        incoming().heartsCount == 0 &&
-                       incoming().keys().hasAll(['hostId', 'hostName', 'hostUsername', 'title', 'liveActive', 'viewerCount', 'heartsCount', 'startedAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['hostId', 'hostName', 'hostUsername', 'hostPhotoUrl', 'hostVerified', 'hostVerifiedColor', 'title', 'previewFrame', 'liveActive', 'viewerCount', 'heartsCount', 'startedAt', 'updatedAt']) &&
+                       incoming().keys().hasAll(['hostId', 'hostName', 'hostUsername', 'title', 'liveActive', 'viewerCount', 'heartsCount', 'startedAt', 'updatedAt', 'lastSeenAt']) &&
+                       incoming().keys().hasOnly(['hostId', 'hostName', 'hostUsername', 'hostPhotoUrl', 'hostVerified', 'hostVerifiedColor', 'title', 'previewFrame', 'liveActive', 'viewerCount', 'heartsCount', 'startedAt', 'updatedAt', 'lastSeenAt']) &&
                        isValidLiveStream(incoming());
 
       allow update: if isSignedIn() &&
@@ -772,7 +774,14 @@ service cloud.firestore {
                        incoming().startedAt == existing().startedAt &&
                        (
                          (isActingUser(existing().hostId) &&
-                          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'previewFrame', 'liveActive', 'updatedAt'])) ||
+                          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'previewFrame', 'liveActive', 'updatedAt', 'lastSeenAt', 'endedAt'])) ||
+                         // إغلاق بث غادر مضيفه التطبيق: انقطع نبض الحضور
+                         // (lastSeenAt) أكثر من 60 ثانية، فيسمح لأي مستخدم
+                         // مسجّل بإغلاقه فقط (liveActive: true -> false).
+                         (existing().liveActive == true &&
+                          incoming().liveActive == false &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['liveActive', 'updatedAt', 'endedAt']) &&
+                          request.time > ('lastSeenAt' in existing() ? existing().lastSeenAt : existing().updatedAt) + duration.value(60, 's')) ||
                          (incoming().diff(existing()).affectedKeys().hasOnly(['viewerCount', 'updatedAt']) &&
                           (incoming().viewerCount == existing().viewerCount + 1 ||
                            incoming().viewerCount == existing().viewerCount - 1)) ||

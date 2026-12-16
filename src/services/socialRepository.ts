@@ -248,6 +248,53 @@ function mapNoteDoc(id: string, data: Record<string, unknown>): UserNote {
   };
 }
 
+/**
+ * إغلاق البث تلقائيًا إذا غادر المضيف التطبيق دون إنهائه:
+ * - المضيف يرسل نبض حضور (heartbeat) كل 15 ثانية أثناء البث.
+ * - إذا انقطع النبض أكثر من 60 ثانية يُعتبر البث منتهيًا: يُخفى من
+ *   القوائم عند المشاهدين، ويحاول أول عميل يلاحظ إغلاق المستند فعليًا.
+ * (الإغلاق الفوري عند مغادرة الصفحة يتم في LiveBroadcasterScreen،
+ *  وهذه المهلة هي شبكة الأمان عند قتل التطبيق أو انقطاع الشبكة.)
+ */
+export const LIVE_HEARTBEAT_INTERVAL_MS = 15_000;
+export const LIVE_STALE_AFTER_MS = 60_000;
+
+export function isLiveStreamStale(stream: LiveStream, nowMs: number = Date.now()): boolean {
+  if (!stream.liveActive) return false;
+  // بثوث قديمة بلا lastSeenAt: نرجع إلى updatedAt ثم startedAt.
+  const lastSeenMs =
+    stream.lastSeenAt?.toMillis() ??
+    stream.updatedAt?.toMillis() ??
+    stream.startedAt?.toMillis() ??
+    null;
+  if (lastSeenMs === null) return false;
+  return nowMs - lastSeenMs > LIVE_STALE_AFTER_MS;
+}
+
+/** نسخة من البث كما يجب أن يراها المشاهدون (منتهٍ إذا انقطع نبض المضيف). */
+function withStaleLiveClosed(stream: LiveStream): LiveStream {
+  return isLiveStreamStale(stream) ? { ...stream, liveActive: false } : stream;
+}
+
+const staleLiveCloseAttempts = new Set<string>();
+
+/**
+ * محاولة إغلاق مستند بث انقطع نبض مضيفه. قواعد Firestore تسمح لأي
+ * مستخدم مسجّل بإغلاق بث تجاوزت مهلة النبض فقط. الفشل صامت لأن
+ * التصفية عند العرض تخفي البث على أي حال.
+ */
+function closeStaleLiveStream(stream: LiveStream): void {
+  if (!auth.currentUser || staleLiveCloseAttempts.has(stream.id)) return;
+  staleLiveCloseAttempts.add(stream.id);
+  updateDoc(doc(db, 'liveStreams', stream.id), {
+    liveActive: false,
+    endedAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  }).catch(() => {
+    // قد يكون مضيف/عميل آخر أغلقه قبلنا، أو القواعد لم تُنشر بعد.
+  });
+}
+
 function mapLiveStreamDoc(id: string, data: Record<string, unknown>): LiveStream {
   return {
     id,
@@ -264,6 +311,8 @@ function mapLiveStreamDoc(id: string, data: Record<string, unknown>): LiveStream
     heartsCount: Number(data.heartsCount ?? 0),
     startedAt: (data.startedAt as Timestamp | undefined) ?? null,
     updatedAt: (data.updatedAt as Timestamp | undefined) ?? null,
+    lastSeenAt: (data.lastSeenAt as Timestamp | undefined) ?? null,
+    endedAt: (data.endedAt as Timestamp | undefined) ?? null,
   };
 }
 
@@ -1752,27 +1801,60 @@ export function observeActiveLiveStreams(
   onData: (streams: LiveStream[]) => void
 ): Unsubscribe {
   const q = query(collection(db, 'liveStreams'), where('liveActive', '==', true), limit(50));
-  return onSnapshot(
+  let latest: LiveStream[] = [];
+  const emit = () => {
+    // إخفاء البثوث التي انقطع نبض مضيفها (خرج من التطبيق دون إغلاق)
+    // ومحاولة إغلاق مستنداتها فعليًا.
+    const visible: LiveStream[] = [];
+    for (const stream of latest) {
+      if (isLiveStreamStale(stream)) closeStaleLiveStream(stream);
+      else visible.push(stream);
+    }
+    onData(visible);
+  };
+  const unsub = onSnapshot(
     q,
     (snap) => {
-      const items = snap.docs
+      latest = snap.docs
         .map((d) => mapLiveStreamDoc(d.id, d.data()))
         .sort((a, b) => (b.startedAt?.toMillis() ?? 0) - (a.startedAt?.toMillis() ?? 0));
-      onData(items);
+      emit();
     },
     (err) => logFirestoreStreamError(err, OperationType.LIST, 'liveStreams')
   );
+  // إعادة فحص دورية: إذا مات جهاز المضيف لن يصل أي تحديث جديد من
+  // Firestore، فيجب أن تختفي البثوث المنقطعة من القائمة مع الوقت.
+  const timer = window.setInterval(emit, LIVE_HEARTBEAT_INTERVAL_MS);
+  return () => {
+    window.clearInterval(timer);
+    unsub();
+  };
 }
 
 export function observeLiveStream(
   streamId: string,
   onData: (stream: LiveStream | null) => void
 ): Unsubscribe {
-  return onSnapshot(
+  let latest: LiveStream | null = null;
+  const emit = () => {
+    if (latest && isLiveStreamStale(latest)) closeStaleLiveStream(latest);
+    onData(latest ? withStaleLiveClosed(latest) : null);
+  };
+  const unsub = onSnapshot(
     doc(db, 'liveStreams', streamId),
-    (snap) => onData(snap.exists() ? mapLiveStreamDoc(snap.id, snap.data()) : null),
+    (snap) => {
+      latest = snap.exists() ? mapLiveStreamDoc(snap.id, snap.data()) : null;
+      emit();
+    },
     (err) => logFirestoreStreamError(err, OperationType.GET, `liveStreams/${streamId}`)
   );
+  // نفس إعادة الفحص الدورية حتى يظهر "انتهى البث" للمشاهد ولو لم
+  // يصل أي تحديث جديد بعد خروج المضيف.
+  const timer = window.setInterval(emit, LIVE_HEARTBEAT_INTERVAL_MS);
+  return () => {
+    window.clearInterval(timer);
+    unsub();
+  };
 }
 
 export function observeLiveComments(
@@ -1817,6 +1899,7 @@ export async function startLiveStream(host: UserProfile, title: string): Promise
         heartsCount: 0,
         startedAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
+        lastSeenAt: serverTimestamp(),
       })
     );
     return ref.id;
@@ -1834,6 +1917,7 @@ export async function updateLivePreviewFrame(
     await updateDoc(doc(db, 'liveStreams', streamId), {
       previewFrame,
       updatedAt: serverTimestamp(),
+      lastSeenAt: serverTimestamp(),
     });
   } catch {
     // ignore background preview frame upload error
@@ -1846,10 +1930,24 @@ export async function endLiveStream(streamId: string): Promise<void> {
   try {
     await updateDoc(doc(db, 'liveStreams', streamId), {
       liveActive: false,
+      endedAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+/** نبض حضور المضيف أثناء البث (انظر LIVE_STALE_AFTER_MS أعلاه). */
+export async function heartbeatLiveStream(streamId: string): Promise<void> {
+  if (!auth.currentUser) return;
+  try {
+    await updateDoc(doc(db, 'liveStreams', streamId), {
+      lastSeenAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch {
+    // فشل نبضة واحدة لا يهم؛ المهلة 60 ثانية والنبض كل 15 ثانية.
   }
 }
 

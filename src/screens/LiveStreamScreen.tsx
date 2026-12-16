@@ -30,6 +30,7 @@ export const LiveBroadcasterScreen: React.FC<{
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const streamIdRef = useRef<string | null>(null);
+  const endedRef = useRef(false);
 
   const [streamId, setStreamId] = useState<string | null>(null);
   const [liveStream, setLiveStream] = useState<LiveStream | null>(null);
@@ -58,7 +59,8 @@ export const LiveBroadcasterScreen: React.FC<{
 
     return () => {
       active = false;
-      if (streamIdRef.current) {
+      if (streamIdRef.current && !endedRef.current) {
+        endedRef.current = true;
         endLiveStream(streamIdRef.current);
       }
     };
@@ -74,6 +76,42 @@ export const LiveBroadcasterScreen: React.FC<{
       unsub2();
     };
   }, [streamId]);
+
+  // نبض الحضور + الإغلاق الفوري عند مغادرة التطبيق:
+  // بمجرد أن يخرج المضيف (إخفاء الصفحة/إغلاقها) يُغلق بثه مباشرة
+  // بدل أن يبقى شاعلًا. وإذا قُتل التطبيق قبل وصول كتابة الإغلاق،
+  // ينقطع النبض فيُعتبر البث منتهيًا بعد مهلة 60 ثانية عند المشاهدين
+  // (انظر LIVE_STALE_AFTER_MS في socialRepository).
+  useEffect(() => {
+    if (!streamId) return;
+    repo.heartbeatLiveStream(streamId);
+    const heartbeat = window.setInterval(
+      () => repo.heartbeatLiveStream(streamId),
+      repo.LIVE_HEARTBEAT_INTERVAL_MS
+    );
+
+    const endNow = () => {
+      if (endedRef.current) return;
+      endedRef.current = true;
+      mediaStreamRef.current?.getTracks().forEach((t) => t.stop());
+      // محاولة أخيرة لكتابة الإغلاق قبل مغادرة الصفحة؛ إن لم تصل،
+      // تغطيها مهلة انقطاع النبض عند المشاهدين.
+      void endLiveStream(streamId);
+      onClose();
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') endNow();
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('pagehide', endNow);
+    window.addEventListener('beforeunload', endNow);
+    return () => {
+      window.clearInterval(heartbeat);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('pagehide', endNow);
+      window.removeEventListener('beforeunload', endNow);
+    };
+  }, [streamId, endLiveStream, onClose]);
 
   // Camera + Microphone setup & periodic frame snapshots
   useEffect(() => {
@@ -146,7 +184,8 @@ export const LiveBroadcasterScreen: React.FC<{
 
   const handleEnd = async () => {
     mediaStreamRef.current?.getTracks().forEach((t) => t.stop());
-    if (streamId) {
+    if (streamId && !endedRef.current) {
+      endedRef.current = true;
       await endLiveStream(streamId);
       streamIdRef.current = null;
     }

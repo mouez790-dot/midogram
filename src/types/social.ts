@@ -278,6 +278,9 @@ export interface LiveStream {
   heartsCount: number;
   startedAt?: Timestamp | null;
   updatedAt?: Timestamp | null;
+  /** آخر نبض حضور من جهاز المضيف أثناء البث (heartbeat). */
+  lastSeenAt?: Timestamp | null;
+  endedAt?: Timestamp | null;
 }
 
 export interface LiveComment {
