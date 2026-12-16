@@ -529,6 +529,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               isLiked={likedPostIds.has(previewPost.id)}
               isSaved={savedPostIds.has(previewPost.id)}
               isOwnPost={previewPost.authorId === activeAccountId}
+              canDeleteAsDeveloper={isDeveloper && previewPost.authorId !== activeAccountId}
               isFollowingAuthor={followingIds.has(previewPost.authorId)}
               authorVerified={
                 verifiedUserIds.has(previewPost.authorId) ||

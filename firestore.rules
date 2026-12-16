@@ -316,10 +316,10 @@ service cloud.firestore {
                        incoming().userId == existing().userId &&
                        incoming().createdAt == existing().createdAt &&
                        (
-                         (request.auth.uid == userId &&
+                         (request.auth.uid == userId && isNotBanned() &&
                           incoming().diff(existing()).affectedKeys().hasOnly(['username', 'displayName', 'bio', 'photoUrl', 'discoverable', 'online', 'preventChatScreenshots', 'lastActiveAt', 'lastLoginAt', 'updatedAt'])) ||
                          // تغيير أيقونة التطبيق: لأصحاب Plus فقط
-                         (request.auth.uid == userId &&
+                         (request.auth.uid == userId && isNotBanned() &&
                           'plus' in existing() && existing().plus == true &&
                           incoming().diff(existing()).affectedKeys().hasOnly(['appIcon', 'updatedAt'])) ||
                          (isDeveloper() && isManagedAccountId(userId) &&
@@ -328,12 +328,13 @@ service cloud.firestore {
                           incoming().diff(existing()).affectedKeys().hasOnly(['verified', 'verifiedColor', 'banned', 'plus', 'updatedAt']))
                        );
 
-      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId && isNotBanned();
 
       match /likedPosts/{postId} {
         allow get, list: if isSignedIn() && request.auth.uid == userId;
 
         allow create: if isSignedIn() &&
+                         isNotBanned() &&
                          isValidId(userId) &&
                          isValidId(postId) &&
                          request.auth.uid == userId &&
@@ -352,6 +353,7 @@ service cloud.firestore {
         allow get, list: if isSignedIn() && request.auth.uid == userId;
 
         allow create: if isSignedIn() &&
+                         isNotBanned() &&
                          isValidId(userId) &&
                          isValidId(postId) &&
                          request.auth.uid == userId &&
@@ -370,6 +372,7 @@ service cloud.firestore {
         allow get, list: if isSignedIn() && request.auth.uid == userId;
 
         allow create: if isSignedIn() &&
+                         isNotBanned() &&
                          isValidId(userId) &&
                          isValidId(storyId) &&
                          request.auth.uid == userId &&
@@ -391,6 +394,7 @@ service cloud.firestore {
       allow list: if false;
 
       allow create: if isSignedIn() &&
+                       isNotBanned() &&
                        isValidId(userId) &&
                        request.auth.uid == userId &&
                        incoming().userId == request.auth.uid &&
@@ -448,7 +452,8 @@ service cloud.firestore {
                           incoming().commentsCount == existing().commentsCount + 1)
                        );
 
-      allow delete: if isSignedIn() && isValidId(postId) && isActingUser(existing().authorId);
+      allow delete: if isSignedIn() && isValidId(postId) &&
+                       (isActingUser(existing().authorId) || isDeveloper());
 
       match /likes/{likeUserId} {
         allow get: if isSignedIn() && isValidId(postId) && isValidId(likeUserId);

@@ -138,7 +138,7 @@ export const App: React.FC = () => {
         <div className="min-h-screen flex items-center justify-center p-6">
           <div className="max-w-sm w-full rounded-3xl border border-[#DBDBDB] dark:border-[#262626] p-6 text-center space-y-4">
             <ShieldAlert className="w-12 h-12 mx-auto text-[#FF3040]" />
-            <h1 className="text-xl font-extrabold">تم تقييد هذا الحساب</h1>
+            <h1 className="text-xl font-extrabold">تم حظر حسابك</h1>
             <p className="text-sm text-[#737373] dark:text-[#A8A8A8]">
               تم حظر هذا الحساب من استخدام التطبيق لمخالفة سياسات المجتمع.
             </p>

@@ -71,6 +71,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ onBack, onOpenSa
   const [passcodeError, setPasscodeError] = useState<string | null>(null);
   const [devTab, setDevTab] = useState<0 | 1 | 2>(0);
   const [badgePickerTarget, setBadgePickerTarget] = useState<UserProfile | null>(null);
+  const [banTarget, setBanTarget] = useState<UserProfile | null>(null);
   const [notifPerm, setNotifPerm] = useState<NotificationPermission>(
     typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'denied'
   );
@@ -528,7 +529,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ onBack, onOpenSa
                         {u.userId !== personalUserId && (
                           <button
                             type="button"
-                            onClick={() => setUserBanned(u.userId, !u.banned)}
+                            onClick={() => setBanTarget(u)}
                             className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
                               u.banned
                                 ? 'bg-[#1CD14F]/15 text-[#10B981]'
@@ -638,6 +639,51 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ onBack, onOpenSa
             <p className="text-sm text-[#737373] dark:text-[#A8A8A8] leading-relaxed">
               منصة تواصل اجتماعي عربية لمشاركة الصور، الريلز، القصص، البث المباشر، والمحادثات الفورية والخاصة مع الأصدقاء.
             </p>
+          </div>
+        </div>
+      )}
+
+      {banTarget && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4"
+          onClick={() => setBanTarget(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-2xl bg-white dark:bg-[#121212] border border-[#DBDBDB] dark:border-[#262626] p-5 space-y-4"
+          >
+            <h3 className="text-base font-bold">
+              {banTarget.banned
+                ? `رفع الحظر عن ${banTarget.displayName} (@${banTarget.username})؟`
+                : `حظر ${banTarget.displayName} (@${banTarget.username}) من التطبيق؟`}
+            </h3>
+            <p className="text-sm text-[#737373] dark:text-[#A8A8A8]">
+              {banTarget.banned
+                ? 'سيستطيع هذا الحساب استعمال التطبيق من جديد.'
+                : 'سيُمنع هذا الحساب من استعمال التطبيق (لا فيد، لا نشر، لا رسائل). الحظر قابل للتراجع ولا يحذف بياناته.'}
+            </p>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setBanTarget(null)}
+                className="flex-1 h-10 rounded-xl bg-[#EFEFEF] dark:bg-[#262626] text-sm font-bold cursor-pointer"
+              >
+                إلغاء
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const target = banTarget;
+                  setBanTarget(null);
+                  await setUserBanned(target.userId, !target.banned);
+                }}
+                className={`flex-1 h-10 rounded-xl text-white text-sm font-bold cursor-pointer ${
+                  banTarget.banned ? 'bg-[#10B981]' : 'bg-[#FF3040]'
+                }`}
+              >
+                {banTarget.banned ? 'رفع الحظر' : 'تنفيذ الحظر'}
+              </button>
+            </div>
           </div>
         </div>
       )}

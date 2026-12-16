@@ -60,6 +60,7 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
     toggleSavePost,
     toggleFollow,
     deletePost,
+    isDeveloper,
   } = useSocial();
 
   const [commentPost, setCommentPost] = useState<Post | null>(null);
@@ -269,6 +270,7 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
                   isLiked={likedPostIds.has(post.id)}
                   isSaved={savedPostIds.has(post.id)}
                   isOwnPost={isOwn}
+                  canDeleteAsDeveloper={isDeveloper && !isOwn}
                   isFollowingAuthor={followingIds.has(post.authorId)}
                   authorHasStory={storyAuthorIds.has(post.authorId)}
                   authorVerified={isVerifiedAuthor}

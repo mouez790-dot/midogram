@@ -42,6 +42,7 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
     toggleLike,
     toggleSavePost,
     deletePost,
+    isDeveloper,
   } = useSocial();
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -264,6 +265,7 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
               isLiked={likedPostIds.has(previewPost.id)}
               isSaved={savedPostIds.has(previewPost.id)}
               isOwnPost={previewPost.authorId === activeAccountId}
+              canDeleteAsDeveloper={isDeveloper && previewPost.authorId !== activeAccountId}
               isFollowingAuthor={followingIds.has(previewPost.authorId)}
               authorHasStory={storyAuthorIds.has(previewPost.authorId)}
               authorVerified={

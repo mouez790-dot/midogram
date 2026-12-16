@@ -56,6 +56,7 @@ export const ReelsScreen: React.FC<ReelsScreenProps> = ({
     toggleSavePost,
     toggleFollow,
     deletePost,
+    isDeveloper,
   } = useSocial();
 
   const [commentPost, setCommentPost] = useState<Post | null>(null);
@@ -175,6 +176,7 @@ export const ReelsScreen: React.FC<ReelsScreenProps> = ({
                 isLiked={likedPostIds.has(post.id)}
                 isSaved={savedPostIds.has(post.id)}
                 isOwnPost={isOwn}
+                canDeleteAsDeveloper={isDeveloper && !isOwn}
                 isFollowingAuthor={followingIds.has(post.authorId)}
                 authorHasStory={storyAuthorIds.has(post.authorId)}
                 authorVerified={authorVerified}
@@ -218,6 +220,7 @@ const ReelPageItem: React.FC<{
   isLiked: boolean;
   isSaved: boolean;
   isOwnPost: boolean;
+  canDeleteAsDeveloper?: boolean;
   isFollowingAuthor: boolean;
   authorHasStory: boolean;
   authorVerified: boolean;
@@ -235,6 +238,7 @@ const ReelPageItem: React.FC<{
   isLiked,
   isSaved,
   isOwnPost,
+  canDeleteAsDeveloper = false,
   isFollowingAuthor,
   authorHasStory,
   authorVerified,
@@ -416,11 +420,22 @@ const ReelPageItem: React.FC<{
               onClick={onSaveClick}
             />
 
-            {isOwnPost && (
+            {(isOwnPost || canDeleteAsDeveloper) && (
               <ReelRailButton
                 icon={<Trash2 className="w-5 h-5 text-[#FF3040]" />}
                 label="حذف"
-                onClick={onDeleteClick}
+                onClick={() => {
+                  if (
+                    !isOwnPost &&
+                    canDeleteAsDeveloper &&
+                    !window.confirm(
+                      `حذف منشور ${post.authorUsername || post.authorName} نهائيًا؟`
+                    )
+                  ) {
+                    return;
+                  }
+                  onDeleteClick();
+                }}
               />
             )}
           </div>

@@ -435,6 +435,7 @@ export const PostCard: React.FC<{
   isLiked: boolean;
   isSaved?: boolean;
   isOwnPost: boolean;
+  canDeleteAsDeveloper?: boolean;
   isFollowingAuthor?: boolean;
   authorHasStory?: boolean;
   authorVerified?: boolean;
@@ -452,6 +453,7 @@ export const PostCard: React.FC<{
   isLiked,
   isSaved = false,
   isOwnPost,
+  canDeleteAsDeveloper = false,
   isFollowingAuthor = true,
   authorHasStory = false,
   authorVerified = false,
@@ -528,7 +530,7 @@ export const PostCard: React.FC<{
           </button>
         )}
 
-        {isOwnPost && (
+        {(isOwnPost || canDeleteAsDeveloper) && (
           <div className="relative">
             <button
               type="button"
@@ -544,12 +546,21 @@ export const PostCard: React.FC<{
                   type="button"
                   onClick={() => {
                     setMenuOpen(false);
+                    if (
+                      !isOwnPost &&
+                      canDeleteAsDeveloper &&
+                      !window.confirm(
+                        `حذف منشور ${post.authorUsername || post.authorName} نهائيًا؟`
+                      )
+                    ) {
+                      return;
+                    }
                     onDeleteClick();
                   }}
                   className="w-full px-3.5 py-2.5 text-sm text-[#FF3040] font-semibold flex items-center gap-2 hover:bg-[#F5F5F5] dark:hover:bg-[#1E1E1E] cursor-pointer"
                 >
                   <Trash2 className="w-4 h-4" />
-                  <span>حذف المنشور</span>
+                  <span>{isOwnPost ? 'حذف المنشور' : 'حذف المنشور (مطور)'}</span>
                 </button>
               </div>
             )}
